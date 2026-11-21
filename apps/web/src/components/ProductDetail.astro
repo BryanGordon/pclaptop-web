@@ -52,11 +52,11 @@ const currentIndex = trail.length - 1;
 			</ul>
 
 			<div class="detail__actions">
-				<a class="btn btn--primary" href="/contacto">Añadir al carrito</a>
+				<a class="btn btn--primary btn--night" href="/contacto">Añadir al carrito</a>
 			</div>
 
-			<div>
-				<span>Tienes alguna? Puedes contactarnos aqui</span>
+			<div class="detail__support">
+				<span>¿Tienes alguna duda? Puedes contactarnos aquí</span>
 				<a class="btn btn--primary" href="/contacto">Consultar a traves de WhatsApp</a>
 			</div>
 		</div>
@@ -155,5 +155,23 @@ const currentIndex = trail.length - 1;
 		display: flex;
 		flex-wrap: wrap;
 		gap: 12px;
+		/* A second divider, the same one the specs carry above them, so the two
+		   purchase actions read as their own block instead of floating under the
+		   specs. The 20px keeps the buttons off the line. */
+		padding-top: 20px;
+		border-top: 1px solid var(--color-border);
+	}
+
+	/* The WhatsApp path is a different kind of action from adding to the cart,
+	   so it gets its own frame instead of sharing the space below the divider.
+	   The border uses `--color-text`, the site white already used by the card
+	   hover edge, so the frame reads as the same white as the rest of the site. */
+	.detail__support {
+		display: grid;
+		justify-items: start;
+		gap: 16px;
+		padding: 20px;
+		border: 2px solid var(--color-text);
+		border-radius: var(--radius-card);
 	}
 </style>
