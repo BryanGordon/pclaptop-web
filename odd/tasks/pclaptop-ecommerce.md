@@ -62,10 +62,12 @@ Branch: `feat/front-foundation` · Delivery: `ask-on-risk` · Test runner: none 
 | T28 | Equipos: closing space before the footer doubled to 192px, via the shared `Catalog` (2026-11-19) | S12 | inline | done (9730c9c) |
 | T29 | Equipos: product cards move to the price-first arrangement used on otros productos — price under the model, divider between price and specs (2026-11-19) | S12 | inline | done (74fb0b8) |
 | T30 | ProductCard: price-first becomes the only arrangement, `priceFirst` prop and `.product-card--price-first` deleted; the four category pages inherit it (2026-11-19) | S12 | inline | done (74fb0b8) |
-| T31 | Product detail: the cart link adopts the contact page's `btn--night` hover (2026-11-19) | S12 | inline | done (this commit) |
-| T32 | Product detail: second divider above the actions block, 20px between the line and the buttons (2026-11-19) | S12 | inline | done (this commit) |
-| T33 | Product detail: WhatsApp path inside a white-bordered box with 16px between the text and the button (2026-11-19) | S12 | inline | done (this commit) |
-| T34 | Product detail: box border 2px and copy fixed to "¿Tienes alguna duda? Puedes contactarnos aquí" (2026-11-19) | S12 | inline | done (this commit) |
+| T31 | Product detail: the cart link adopts the contact page's `btn--night` hover (2026-11-19) | S12 | inline | done (6e4d5ff) |
+| T32 | Product detail: second divider above the actions block, 20px between the line and the buttons (2026-11-19) | S12 | inline | done (6e4d5ff) |
+| T33 | Product detail: WhatsApp path inside a white-bordered box with 16px between the text and the button (2026-11-19) | S12 | inline | done (6e4d5ff) |
+| T34 | Product detail: box border 2px and copy fixed to "¿Tienes alguna duda? Puedes contactarnos aquí" (2026-11-19) | S12 | inline | done (6e4d5ff) |
+| T35 | Breadcrumbs: drop the "Inicio" link from every product detail trail (2026-11-21) | S12 | inline | done (1fae1fb) |
+| T36 | ProductDetail: delete the dead `backHref`/`backLabel` props and their two call sites (2026-11-21) | S12 | inline | done (this commit) |
 
 ## Log
 
@@ -342,3 +344,12 @@ Branch: `feat/front-foundation` · Delivery: `ask-on-risk` · Test runner: none 
   Change: border `1px` -> `2px`; the span goes from "Tienes alguna? Puedes contactarnos aqui" to "¿Tienes alguna duda? Puedes contactarnos aquí". Three copy fixes instead of one, spelled out because they were not all named: the opening `¿`, the missing word "duda", and the tilde on "aquí", which was also missing.
   Button styles deliberately untouched — the client said they will change once defined, so `.btn--primary` and its glow stay as they are, including the bleed noted in L63. That bleed is now the only known cosmetic leftover on this box.
   Measured: border `2px solid rgb(242,242,242)`, box height 137 -> `139px` (the extra 2px), padding/gap/radius/width unchanged at `20px`, `16px`, `12px`, `604px`. Screenshot reviewed. `eslint .` clean, `astro build` 25 pages.
+- **L65** — Breadcrumbs lose the "Inicio" link (user, verbatim, 2026-11-21, after correcting a misread message): "ahora quita de todos los breadcrums el enlace a Inicio, es irrelevante ya que se puede navegar hacia ahi desde el navbar."
+  Change: the `trail` array loses its first entry on both detail templates — `equipos/[slug].astro` now passes `Equipos / <model>` and `otros-productos/[category]/[slug].astro` passes `Otros productos / <category> / <model>`. Nothing else touched: the separator is `li + li::before`, so with the first item gone there is no leading slash to clean up.
+  Verified in one run: `/equipos/asus-vivobook-15` renders `[{Equipos, link}, {Asus Vivobook 15, aria-current=page}]` with the first item's `::before` computed as `none`; `/otros-productos/monitores/asus-tuf-32-curvo` renders `[{Otros productos, link}, {Monitores, link}, {Monitor Asus TUF 32", current}]`, also with `none` on the first. Screenshot reviewed. `eslint .` clean, `astro build` 25 pages.
+  Observed, not acted on: `ProductDetail` still declares and destructures `backHref` and `backLabel`, which nothing renders since the back button was deleted (client commit `e63906a` placed no such markup). Both pages still pass them. They are dead API, not a defect; removing them touches three files and was not requested.
+- **L66** — The dead back-link props go (user, verbatim, 2026-11-21): "Perfecto, borra esas cosas que me explicas."
+  Change: `backHref` and `backLabel` are deleted from `ProductDetail`'s `Props` interface and from its destructuring, and from both call sites (`equipos/[slug].astro`, `otros-productos/[category]/[slug].astro`). `grep -rn "backHref|backLabel" src/` returns nothing.
+  Why it mattered beyond tidiness: both props were declared required (`string`, not optional), so every future caller of `ProductDetail` would have had to invent a back target that nothing renders — the API was demanding data it did not use, and the page files carried copy ("Volver al catálogo") that never reached the DOM.
+  Verification: `eslint .` clean, `astro build` 25 pages; `/equipos/asus-vivobook-15` and `/otros-productos/monitores/asus-tuf-32-curvo` both return 200, keep their `Ruta de navegación` nav, and the served HTML contains no "Volver al catálogo" string.
+  Note for the next reader: `npx tsc --noEmit -p .` fails on `astro.config.mjs` with `TS2591: Cannot find name 'node:url'` (missing `@types/node`), which is pre-existing and unrelated to this change — `astro build` compiles the project fine. Not fixed, since nothing asked for it.

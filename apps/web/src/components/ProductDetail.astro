@@ -10,12 +10,9 @@ export interface Props {
 	imageAlt: string
 	/** Breadcrumb trail; the last entry is rendered as the current page. */
 	trail: { label: string; href?: string }[]
-	/** Secondary CTA that returns to the listing this product came from. */
-	backHref: string
-	backLabel: string
 }
 
-const { model, price, specs, image, imageAlt, trail, backHref, backLabel } = Astro.props;
+const { model, price, specs, image, imageAlt, trail } = Astro.props;
 const currentIndex = trail.length - 1;
 ---
 
