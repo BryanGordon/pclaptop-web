@@ -29,7 +29,6 @@ const category = getOtherCategory(product.category);
 		image={product.image}
 		imageAlt={product.imageAlt}
 		trail={[
-			{ label: 'Inicio', href: '/' },
 			{ label: 'Otros productos', href: '/otros-productos' },
 			{ label: category.label, href: `/otros-productos/${category.slug}` },
 			{ label: product.model },
