@@ -86,6 +86,15 @@ const countText = (count: number) => `${count} ${count === 1 ? 'producto' : 'pro
 		padding-bottom: calc(var(--section-space) * 2);
 	}
 
+	/* Same first-section gap as the careers page (L51/L52): the eyebrow that used
+	   to sit here was removed, and `PageHeader` only contributes its own 32px of
+	   padding-bottom, so the heading would sit half as far from the hero lead as
+	   the sections sit from each other. The 32px is already there; this adds the
+	   missing 64px. */
+	.other > section:first-of-type {
+		padding-top: calc(var(--section-space) - 32px);
+	}
+
 	.other .section__header {
 		margin-bottom: var(--gap);
 	}

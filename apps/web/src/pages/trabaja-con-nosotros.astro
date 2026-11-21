@@ -114,6 +114,13 @@ const stepLabel = (index: number) => String(index + 1).padStart(2, '0');
 		padding-bottom: calc(var(--section-space) * 2);
 	}
 
+	/* First section sits as far from the hero lead as the sections sit from each
+	   other (same rule as otros-productos). `PageHeader` already contributes its
+	   own 32px of padding-bottom, so this only adds the missing 64px. */
+	.careers > section:first-of-type {
+		padding-top: calc(var(--section-space) - 32px);
+	}
+
 	.careers__intro {
 		display: grid;
 		gap: 12px;
