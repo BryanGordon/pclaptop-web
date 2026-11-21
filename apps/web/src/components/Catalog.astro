@@ -37,7 +37,10 @@ const { eyebrow, title, description, countText, filtersLabel, filtersNote } = As
 		grid-template-columns: 260px minmax(0, 1fr);
 		align-items: start;
 		gap: var(--gap-lg);
-		padding-bottom: var(--section-space);
+		/* Same closing space as the home carousel (L25) and the other pages: the
+		   footer is not a section, so without this the last product row would sit
+		   half as far from it as the sections sit from each other. */
+		padding-bottom: calc(var(--section-space) * 2);
 	}
 
 	.catalog__filters .placeholder-panel {
