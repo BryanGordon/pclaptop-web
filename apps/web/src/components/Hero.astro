@@ -18,32 +18,17 @@ import heroImage from '@media/banners/hero_pc.webp';
 
 	<div class="hero__inner container">
 		<div class="hero__content" data-hero-content>
-			<h1 id="hero-title">Tu próximo equipo empieza aquí</h1>
-			<p class="hero__lead">
+			<h1 id="hero-title" style="--hero-item-index: 0">Tu próximo equipo empieza aquí</h1>
+			<p class="hero__lead" style="--hero-item-index: 1">
 				Laptops, monitores, componentes y repuestos seleccionados para trabajar, crear y jugar sin
 				compromisos. Configuramos tu equipo con asesoría real.
 			</p>
-			<div class="hero__actions">
+			<div class="hero__actions" style="--hero-item-index: 2">
 				<a class="btn btn--primary" href="/pcs">Ver productos</a>
 			</div>
 		</div>
 	</div>
 </section>
-
-<script>
-import { gsap } from 'gsap'
-
-const content = document.querySelector<HTMLElement>('[data-hero-content]')
-const media = document.querySelector<HTMLElement>('[data-hero-media]')
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-if (content && media && !reduceMotion) {
-  gsap
-    .timeline({ defaults: { ease: 'power3.out', duration: 0.7 } })
-    .from(media, { opacity: 0, scale: 1.06, duration: 1.1 })
-    .from(content.children, { y: 24, opacity: 0, stagger: 0.08 }, '<0.35')
-}
-</script>
 
 <style>
 	.hero {
@@ -60,6 +45,41 @@ if (content && media && !reduceMotion) {
 		inset: 0;
 		z-index: 0;
 		margin: 0;
+		/* Entrance declared in CSS so the start state exists in the first painted
+		   frame. The old `gsap.from()` ran after that paint, so the media was shown
+		   at full opacity, then hidden, then faded in — the flash on every load.
+		   Timings are the ones the timeline had: 1.1s, power3.out. */
+		animation: hero-media-in 1.1s cubic-bezier(0.215, 0.61, 0.355, 1) both;
+	}
+
+	@keyframes hero-media-in {
+		from {
+			opacity: 0;
+			transform: scale(1.06);
+		}
+	}
+
+	/* Same trick for the copy: it followed the media by 0.35s with a 0.08s stagger
+	   and a 0.7s power3.out, all of it now declared before the first paint. */
+	.hero__content > * {
+		animation: hero-content-in 0.7s cubic-bezier(0.215, 0.61, 0.355, 1) both;
+		animation-delay: calc(0.35s + (var(--hero-item-index, 0) * 0.08s));
+	}
+
+	@keyframes hero-content-in {
+		from {
+			opacity: 0;
+			transform: translateY(24px);
+		}
+	}
+
+	/* The script used to skip the whole timeline under this query; the animation
+	   needs the same opt-out now that it lives in CSS. */
+	@media (prefers-reduced-motion: reduce) {
+		.hero__media,
+		.hero__content > * {
+			animation: none;
+		}
 	}
 
 	.hero__image {
