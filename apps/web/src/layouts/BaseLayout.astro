@@ -1,6 +1,8 @@
 ---
 import '@fontsource-variable/inter';
 import '@fontsource-variable/space-grotesk';
+import interLatinUrl from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
+import spaceGroteskLatinUrl from '@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2?url';
 import '../styles/global.css';
 import Navbar from '../components/Navbar.astro';
 import Footer from '../components/Footer.astro';
@@ -20,6 +22,26 @@ const pageTitle = title === SITE_NAME ? title : `${title} · ${SITE_NAME}`;
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<!--
+			The two latin subsets are preloaded because fontsource declares them with
+			`font-display: swap`: without this the navbar brand and its links painted in
+			the fallback font and then changed width when the real face arrived, which
+			moved the centred nav links sideways on every load.
+		-->
+		<link
+			rel="preload"
+			href={spaceGroteskLatinUrl}
+			as="font"
+			type="font/woff2"
+			crossorigin="anonymous"
+		/>
+		<link
+			rel="preload"
+			href={interLatinUrl}
+			as="font"
+			type="font/woff2"
+			crossorigin="anonymous"
+		/>
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="icon" href="/favicon.ico" sizes="32x32" />
 		<meta name="generator" content={Astro.generator} />

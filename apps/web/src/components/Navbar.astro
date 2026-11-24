@@ -1,4 +1,5 @@
 ---
+import { Image } from 'astro:assets';
 import logo from '@media/logo.jpg';
 import { NAV_ITEMS, SITE_NAME } from '../consts';
 
@@ -10,13 +11,16 @@ const isActive = (href: string) =>
 <header class="navbar" data-navbar>
 	<div class="navbar__inner container">
 		<a class="navbar__brand" href="/" aria-label={`${SITE_NAME} — Inicio`}>
-			<img
+			<Image
 				class="navbar__logo"
-				src={logo.src}
-				width="44"
-				height="44"
+				src={logo}
+				width={88}
+				height={88}
+				format="webp"
+				quality={90}
 				alt={SITE_NAME}
 				data-navbar-logo
+				loading="eager"
 			/>
 			<span class="navbar__brand-name">{SITE_NAME}</span>
 		</a>
@@ -24,12 +28,13 @@ const isActive = (href: string) =>
 		<nav class="navbar__nav" aria-label="Navegación principal">
 			<ul class="navbar__list">
 				{
-					NAV_ITEMS.map((item) => (
+					NAV_ITEMS.map((item, index) => (
 						<li>
 							<a
 								class:list={['navbar__link', { 'is-active': isActive(item.href) }]}
 								href={item.href}
 								aria-current={isActive(item.href) ? 'page' : undefined}
+								style={`--navbar-link-index: ${index}`}
 							>
 								{item.label}
 							</a>
@@ -66,7 +71,6 @@ import { gsap } from 'gsap'
 
 const navbar = document.querySelector<HTMLElement>('[data-navbar]')
 const logo = document.querySelector<HTMLElement>('[data-navbar-logo]')
-const links = document.querySelectorAll<HTMLElement>('.navbar__link')
 const SCROLL_THRESHOLD = 24
 const COMPACT_PADDING = 10
 const EXPANDED_PADDING = 15
@@ -101,15 +105,6 @@ if (navbar) {
 
   window.addEventListener('scroll', onScroll, { passive: true })
   onScroll()
-
-  gsap.from(links, {
-    opacity: 0,
-    y: -8,
-    duration: 0.4,
-    stagger: 0.05,
-    ease: 'power2.out',
-    delay: 0.1,
-  })
 }
 </script>
 
@@ -183,6 +178,28 @@ if (navbar) {
 		transition:
 			background-color var(--transition-base),
 			color var(--transition-base);
+		/* Entrance declared here, not in the script. A `gsap.from()` runs after
+		   the first paint, so the links were already painted in their final
+		   position and then blinked out before fading back in — the flash seen
+		   on every navigation. With `both` the start state exists from the
+		   first painted frame, so nothing is ever shown twice. */
+		animation: navbar-link-in 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+		animation-delay: calc(0.1s + (var(--navbar-link-index, 0) * 0.05s));
+	}
+
+	@keyframes navbar-link-in {
+		from {
+			opacity: 0;
+			transform: translateY(-8px);
+		}
+	}
+
+	/* Matches the five other animated components, which skip their motion when
+	   the visitor asks the system for less of it. */
+	@media (prefers-reduced-motion: reduce) {
+		.navbar__link {
+			animation: none;
+		}
 	}
 
 	.navbar__link:hover {
