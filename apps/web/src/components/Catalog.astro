@@ -24,6 +24,7 @@ const { eyebrow, title, description, countText, filtersLabel, filtersNote } = As
 	</aside>
 
 	<div class="catalog__main">
+		<slot name="above-results" />
 		<p class="catalog__count">{countText}</p>
 		<div class="catalog__grid">
 			<slot />

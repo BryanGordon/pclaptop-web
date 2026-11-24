@@ -36,6 +36,7 @@ const categoryName = category.label.toLowerCase();
 		filtersLabel={`Filtros de ${categoryName}`}
 		filtersNote="Marca, tipo y rango de precio llegan en la siguiente entrega."
 	>
+		<a slot="above-results" class="category-back" href="/otros-productos">Volver atrás</a>
 		{
 			products.map((product) => (
 				<ProductCard product={product} href={otherProductHref(product)} />
@@ -43,3 +44,22 @@ const categoryName = category.label.toLowerCase();
 		}
 	</Catalog>
 </BaseLayout>
+
+<style>
+	/* Text-only back link sitting above the result count, in the results column
+	   rather than over the filters. White at rest; on hover it turns the site
+	   blue and slides 2px to the right. */
+	.category-back {
+		justify-self: start;
+		color: var(--color-text);
+		font-weight: 600;
+		transition:
+			color var(--transition-base),
+			transform var(--transition-base);
+	}
+
+	.category-back:hover {
+		color: var(--color-heading);
+		transform: translateX(2px);
+	}
+</style>
