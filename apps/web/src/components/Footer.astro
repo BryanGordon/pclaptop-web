@@ -150,15 +150,22 @@ const year = new Date().getFullYear();
 	}
 
 	.footer__link {
+		/* `inline-block` is what lets the hover transform apply at all: a transform
+		   is ignored on a non-replaced inline box. It does not change the column's
+		   rhythm — every `li` stays 26px tall. */
+		display: inline-block;
 		color: var(--color-card-text);
 		font-size: var(--text-sm);
-		transition: color var(--transition-base);
+		transition:
+			color var(--transition-base),
+			transform var(--transition-base);
 	}
 
 	.footer__link:hover {
 		color: var(--color-card-title);
 		text-decoration: underline;
 		text-underline-offset: 4px;
+		transform: translateX(3px);
 	}
 
 	.footer__bottom {
