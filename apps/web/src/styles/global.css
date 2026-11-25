@@ -229,6 +229,22 @@ p {
 	color: #ffffff;
 }
 
+/* Lime surface: the WhatsApp consult action on a product page. Both surfaces in
+   the pair are light, so the label keeps the same dark colour on either side and
+   only the background travels. Self-contained like `btn--night`: no shadow, no
+   border, no dependency on a second variant. */
+.btn--lime {
+	background-color: var(--color-lime);
+	color: var(--color-card-text);
+	transition:
+		transform var(--transition-base),
+		background-color var(--transition-base);
+}
+
+.btn--lime:hover {
+	background-color: var(--color-chrome);
+}
+
 /* ==========================================================================
    Forms
    Shared by every form on the site: the field look, its states and the pieces

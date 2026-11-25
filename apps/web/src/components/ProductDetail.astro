@@ -54,7 +54,7 @@ const currentIndex = trail.length - 1;
 
 			<div class="detail__support">
 				<span>¿Tienes alguna duda? Puedes contactarnos aquí</span>
-				<a class="btn btn--primary" href="/contacto">Consultar a traves de WhatsApp</a>
+				<a class="btn btn--lime" href="/contacto">Consultar a traves de WhatsApp</a>
 			</div>
 		</div>
 	</article>
@@ -159,16 +159,29 @@ const currentIndex = trail.length - 1;
 		border-top: 1px solid var(--color-border);
 	}
 
+	/* Client, 2026-11-24: the buttons on this page are flat — the glow of
+	   `btn--primary` is dropped at rest and on hover. Scoped here instead of in
+	   the shared variants because every other page still uses it. */
+	.detail__actions .btn,
+	.detail__support .btn {
+		box-shadow: none;
+	}
+
+	.detail__actions .btn:hover,
+	.detail__support .btn:hover {
+		box-shadow: none;
+	}
+
 	/* The WhatsApp path is a different kind of action from adding to the cart,
 	   so it gets its own frame instead of sharing the space below the divider.
-	   The border uses `--color-text`, the site white already used by the card
-	   hover edge, so the frame reads as the same white as the rest of the site. */
+	   The frame is the site border token, the same one the two dividers above
+	   use, so it reads as a contour instead of a box competing with the button. */
 	.detail__support {
 		display: grid;
 		justify-items: start;
 		gap: 16px;
 		padding: 20px;
-		border: 2px solid var(--color-text);
+		border: 2px solid var(--color-border);
 		border-radius: var(--radius-card);
 	}
 </style>

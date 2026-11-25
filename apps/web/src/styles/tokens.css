@@ -18,6 +18,9 @@
 	/* Night surface — client-set (2026-11-19): button hover behind white text */
 	--color-night: #102538;
 
+	/* Lime surface — client-set (2026-11-24): product detail button */
+	--color-lime: #5ffc7b;
+
 	/* Derived surfaces — built from the brand navy to add depth */
 	--color-surface: #06183a;
 	--color-surface-raised: #0a2148;
