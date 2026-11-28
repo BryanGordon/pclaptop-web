@@ -334,6 +334,23 @@ func TestCORSAllowsConfiguredOrigin(t *testing.T) {
 	}
 }
 
+// TestCORSNormalizesConfiguredOrigins pins the single normalization point: the
+// configured list arrives as written and withCORS trims it.
+func TestCORSNormalizesConfiguredOrigins(t *testing.T) {
+	handler := withCORS(
+		[]string{"  https://pclaptop.example  ", "   "},
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}),
+	)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/products", nil)
+	req.Header.Set("Origin", "https://pclaptop.example")
+	handler.ServeHTTP(rec, req)
+
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://pclaptop.example" {
+		t.Fatalf("expected the trimmed configured origin, got %q", got)
+	}
+}
+
 func TestCORSRejectsUnknownOrigin(t *testing.T) {
 	rec := do(t, newTestHandler(seededStore()), http.MethodGet, "/api/v1/products", map[string]string{"Origin": "http://evil.example"})
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {

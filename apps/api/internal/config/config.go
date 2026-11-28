@@ -40,18 +40,13 @@ func valueOrDefault(value, fallback string) string {
 	return strings.TrimSpace(value)
 }
 
-// splitOrigins parses a comma-separated list and drops empty entries, so a
-// trailing comma is harmless.
+// splitOrigins splits the comma-separated list as written. Trimming each entry
+// and dropping the blanks happens in one place only, withCORS, which is the code
+// that consumes the origins; keeping the entries raw here avoids normalizing the
+// same value twice.
 func splitOrigins(raw string) []string {
 	if strings.TrimSpace(raw) == "" {
 		return []string{"http://localhost:4321"}
 	}
-	parts := strings.Split(raw, ",")
-	origins := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if trimmed := strings.TrimSpace(part); trimmed != "" {
-			origins = append(origins, trimmed)
-		}
-	}
-	return origins
+	return strings.Split(raw, ",")
 }

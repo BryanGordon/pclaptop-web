@@ -31,11 +31,11 @@ func TestLoadReadsTheEnvironment(t *testing.T) {
 	if cfg.DataDir != "/srv/pclaptop/data" {
 		t.Fatalf("unexpected data dir %q", cfg.DataDir)
 	}
-	if len(cfg.CORSOrigins) != 2 {
-		t.Fatalf("expected two origins, got %v", cfg.CORSOrigins)
+	if len(cfg.CORSOrigins) != 3 {
+		t.Fatalf("expected the three raw entries, got %v", cfg.CORSOrigins)
 	}
-	if cfg.CORSOrigins[1] != "https://pclaptop.example" {
-		t.Fatalf("origins were not trimmed: %v", cfg.CORSOrigins)
+	if cfg.CORSOrigins[1] != " https://pclaptop.example" {
+		t.Fatalf("splitOrigins must not normalize entries: %v", cfg.CORSOrigins)
 	}
 }
 

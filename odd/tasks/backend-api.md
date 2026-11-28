@@ -63,3 +63,9 @@ Rama `feat/front-foundation`. Runner: `go -C apps/api test ./...` (Go 1.27.3) y 
   - Nada commiteado: el árbol sigue sin commitear en `feat/front-foundation` por decisión del cliente.
 
 - **L12** — Rama y commit (2026-11-27): el backend no va en `feat/front-foundation` (rama del front, 52 commits `(web)`); `main` solo tiene `.gitignore` y no sirve de base porque le falta el scaffold del workspace. Se creó `feat/backend-api` desde el HEAD del front (rama apilada) y se hizo un único commit `feat(api): add the Go catalogue API with generated schema contracts` (41 ficheros, +3125/−39). Sin push; cuando el front entre a `main`, rebase de `feat/backend-api` sobre `main` y el diff queda solo backend.
+
+- **L13** — Normalización de CORS en un solo sitio (2026-11-27), pedido textual del cliente: «Ahora vamos a solucionar el problema de la normalizacion repetida que habiamos hablado antes. Se va quedar unicamente en la funcion WithCors. Ademas en esa funcion cambia el switch del segundo bloque de codigo por un if/else.»
+  - `config.splitOrigins` ya no recorta cada entrada ni descarta las vacías: parte el valor tal cual (`strings.Split`). El guard de valor en blanco se mantiene solo para decidir el origen por defecto.
+  - `withCORS` queda como único punto de normalización (`strings.TrimSpace` por entrada, descarte de vacías y `*`), y el segundo `switch` del handler pasó a `if allowAny { … } else if isAllowed { … }`.
+  - `config_test` ahora fija que `splitOrigins` no normaliza; `httpapi_test` añade `TestCORSNormalizesConfiguredOrigins` con un origen configurado con espacios.
+  - `go vet` y `go test ./...` verdes; `gofmt -l` limpio. Sin commitear.

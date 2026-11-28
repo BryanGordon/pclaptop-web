@@ -17,6 +17,7 @@ func withCORS(origins []string, next http.Handler) http.Handler {
 	allowed := make(map[string]struct{}, len(origins))
 	allowAny := false
 	for _, origin := range origins {
+		// The list arrives as written; this is the single place that normalizes it.
 		origin = strings.TrimSpace(origin)
 		switch origin {
 		case "":
@@ -32,10 +33,9 @@ func withCORS(origins []string, next http.Handler) http.Handler {
 		origin := r.Header.Get("Origin")
 		_, isAllowed := allowed[origin]
 		if origin != "" {
-			switch {
-			case allowAny:
+			if allowAny {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
-			case isAllowed:
+			} else if isAllowed {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Add("Vary", "Origin")
 			}
