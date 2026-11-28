@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+/**
+ * Proves a running API still matches the contract.
+ *
+ *   pnpm --filter @pclaptop/contracts check
+ *   PCL_API_URL=http://localhost:9000 pnpm --filter @pclaptop/contracts check
+ *
+ * Start the API first (`pnpm api`). This is what makes zod do real work before
+ * the front-end consumes the API: every response is parsed with the same
+ * schemas the client will use.
+ */
+import {
+  categoryItemSchema,
+  categoryListSchema,
+  errorEnvelopeSchema,
+  healthResponseSchema,
+  parseContract,
+  productItemSchema,
+  productListSchema,
+  type Category,
+  type Product,
+} from '../src/index.ts'
+
+const baseUrl = (process.env.PCL_API_URL ?? 'http://localhost:8080').replace(/\/+$/, '')
+
+let failures = 0
+
+console.log(`Checking ${baseUrl} against @pclaptop/contracts`)
+
+function pass(label: string, detail = '') {
+  console.log(`  ok    ${label}${detail ? `  ${detail}` : ''}`)
+}
+
+function fail(label: string, detail: string) {
+  failures += 1
+  console.error(`  FAIL  ${label}  ${detail}`)
+}
+
+async function request(path: string, init?: RequestInit): Promise<{ status: number; body: unknown }> {
+  const response = await fetch(`${baseUrl}${path}`, init)
+  const text = await response.text()
+  let body: unknown = text
+  try {
+    body = JSON.parse(text)
+  } catch {
+    // Keep the raw text so the failure message shows what arrived.
+  }
+  return { status: response.status, body }
+}
+
+function check(label: string, fn: () => Promise<string>) {
+  return fn().then(
+    (detail) => pass(label, detail),
+    (error: unknown) => fail(label, error instanceof Error ? error.message : String(error)),
+  )
+}
+
+async function main() {
+  const health = await request('/healthz')
+  await check('/healthz', async () => {
+    if (health.status !== 200) throw new Error(`expected 200, got ${health.status}`)
+    parseContract(healthResponseSchema, health.body, '/healthz')
+    return '200, {status:"ok"}'
+  })
+
+  const productsPage = await request('/api/v1/products')
+  let products: Product[] = []
+  await check('/api/v1/products', async () => {
+    if (productsPage.status !== 200) throw new Error(`expected 200, got ${productsPage.status}`)
+    products = parseContract(productListSchema, productsPage.body, '/api/v1/products').data
+    return `${products.length} item(s)`
+  })
+
+  const categoriesPage = await request('/api/v1/categories')
+  let categories: Category[] = []
+  await check('/api/v1/categories', async () => {
+    if (categoriesPage.status !== 200) throw new Error(`expected 200, got ${categoriesPage.status}`)
+    categories = parseContract(categoryListSchema, categoriesPage.body, '/api/v1/categories').data
+    return `${categories.length} item(s)`
+  })
+
+  if (products.length > 0) {
+    const first = products[0]!
+    const item = await request(`/api/v1/products/${first.slug}`)
+    await check(`/api/v1/products/{slug}`, async () => {
+      if (item.status !== 200) throw new Error(`expected 200, got ${item.status}`)
+      const parsed = parseContract(productItemSchema, item.body, '/api/v1/products/{slug}')
+      if (parsed.data.slug !== first.slug) {
+        throw new Error(`asked for ${first.slug}, got ${parsed.data.slug}`)
+      }
+      return `slug=${first.slug}`
+    })
+
+    const declared = new Set(categories.map((category) => category.slug))
+    await check('referential integrity', async () => {
+      const orphans = products.filter((product) => !declared.has(product.category))
+      if (orphans.length > 0) {
+        throw new Error(`${orphans.length} product(s) point at an undeclared category: ${orphans.map((p) => p.slug).join(', ')}`)
+      }
+      return 'every product points at a declared category'
+    })
+  } else {
+    console.log('  ok    single-item checks  skipped (catalogue is empty)')
+  }
+
+  if (categories.length > 0) {
+    const first = categories[0]!
+    const item = await request(`/api/v1/categories/${first.slug}`)
+    await check('/api/v1/categories/{slug}', async () => {
+      if (item.status !== 200) throw new Error(`expected 200, got ${item.status}`)
+      parseContract(categoryItemSchema, item.body, '/api/v1/categories/{slug}')
+      return `slug=${first.slug}`
+    })
+  }
+
+  const missing = await request('/api/v1/products/__contract-probe__')
+  await check('unknown product answers 404', async () => {
+    if (missing.status !== 404) throw new Error(`expected 404, got ${missing.status}`)
+    const parsed = parseContract(errorEnvelopeSchema, missing.body, '404 envelope')
+    if (parsed.error.code !== 'not_found') throw new Error(`expected code not_found, got ${parsed.error.code}`)
+    return '404 not_found'
+  })
+
+  const wrongMethod = await request('/api/v1/products', { method: 'POST' })
+  await check('wrong method answers 405', async () => {
+    if (wrongMethod.status !== 405) throw new Error(`expected 405, got ${wrongMethod.status}`)
+    const parsed = parseContract(errorEnvelopeSchema, wrongMethod.body, '405 envelope')
+    if (parsed.error.code !== 'method_not_allowed') {
+      throw new Error(`expected code method_not_allowed, got ${parsed.error.code}`)
+    }
+    return '405 method_not_allowed'
+  })
+
+  console.log(failures === 0 ? '\nContract satisfied.' : `\n${failures} check(s) failed.`)
+  process.exitCode = failures === 0 ? 0 : 1
+}
+
+main().catch((error: unknown) => {
+  console.error(`\nCould not reach ${baseUrl}. Start the API with "pnpm api" first.`)
+  console.error(error instanceof Error ? error.message : error)
+  process.exitCode = 1
+})

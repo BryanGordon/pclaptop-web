@@ -1,7 +1,8 @@
 # PC Laptop — monorepo
 
-E-commerce for a laptop and tech hardware store. Front-end first; the Go API is
-scaffolded but intentionally empty.
+E-commerce for a laptop and tech hardware store. The front-end is built; the Go
+API serves the catalogue from JSON files through a store port that can later be
+backed by Supabase or a CMS without touching the client.
 
 ## Stack
 
@@ -9,7 +10,8 @@ scaffolded but intentionally empty.
 | --- | --- |
 | Front-end | Astro 7, TypeScript, GSAP, Svelte (islands only) |
 | Lint | ESLint 10 + neostandard (+ eslint-plugin-astro) |
-| Back-end | Go — planned, no code yet |
+| Back-end | Go 1.27, standard library HTTP + JSON files |
+| Contract | `@pclaptop/contracts` — zod generated from the Go structs for every API response |
 
 ## Layout
 
@@ -23,7 +25,12 @@ scaffolded but intentionally empty.
 │   │   │   ├── pages/
 │   │   │   └── styles/   # tokens.css (design tokens) + global.css
 │   │   └── astro.config.mjs
-│   └── api/            # Go back-end placeholder (no code)
+│   └── api/            # Go API (see apps/api/README.md)
+│       ├── cmd/            # api (entrypoint) + gen-schema (structs → JSON Schema)
+│       ├── internal/       # catalog (domain), catalogschema (generated), store, httpapi
+│       └── data/           # JSON files, git-ignored content (none committed yet)
+├── packages/
+│   └── contracts/      # @pclaptop/contracts — zod wire contract
 ├── media/              # Source images (banners, pcs, monitores, ...)
 └── odd/tasks/          # Feature specs + task log
 ```
@@ -32,6 +39,7 @@ scaffolded but intentionally empty.
 
 - Node `>= 22.23.4`
 - pnpm `>= 10` (pinned to `pnpm@10.7.0` via `packageManager`)
+- Go `>= 1.27` for the API (`go version`; tested with 1.27.3)
 
 The workspace is declared in `pnpm-workspace.yaml`; `pnpm-lock.yaml` is the only lockfile.
 
@@ -41,10 +49,23 @@ Run from the repository root:
 
 ```bash
 pnpm install
+
+# front-end
 pnpm dev         # http://localhost:4321
 pnpm lint
 pnpm lint:fix
 pnpm build       # output in apps/web/dist
+
+# back-end
+pnpm api         # http://localhost:8080
+pnpm api:test    # go test ./...
+pnpm api:build   # apps/api/bin/api
+
+# contract
+pnpm gen               # structs → JSON Schema → zod (run after changing a Go struct)
+pnpm gen:check         # fail if either generated artifact is stale
+pnpm contracts:typecheck
+pnpm contracts:check   # validates the running API against the zod schemas
 ```
 
 `astro check` is wired as `pnpm check`, but it currently exits silently in this

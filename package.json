@@ -15,6 +15,13 @@
     "preview": "pnpm --filter @pclaptop/web preview",
     "check": "pnpm --filter @pclaptop/web check",
     "lint": "pnpm --filter @pclaptop/web lint",
-    "lint:fix": "pnpm --filter @pclaptop/web lint:fix"
+    "lint:fix": "pnpm --filter @pclaptop/web lint:fix",
+    "api": "go -C apps/api run ./cmd/api",
+    "api:test": "go -C apps/api test ./...",
+    "api:build": "go -C apps/api build -o bin/api ./cmd/api",
+    "gen": "go -C apps/api run ./cmd/gen-schema && pnpm --filter @pclaptop/contracts gen",
+    "gen:check": "go -C apps/api run ./cmd/gen-schema -check && pnpm --filter @pclaptop/contracts gen:check",
+    "contracts:typecheck": "pnpm --filter @pclaptop/contracts typecheck",
+    "contracts:check": "pnpm --filter @pclaptop/contracts check"
   }
 }

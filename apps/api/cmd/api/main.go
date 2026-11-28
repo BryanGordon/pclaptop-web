@@ -1,0 +1,86 @@
+// Command api is the PC Laptop back-end entrypoint: it reads the configuration,
+// loads the catalogue through the store adapter and serves the HTTP API until
+// it receives an interrupt.
+//
+// The wiring in this file is the single place that knows which store
+// implementation is in use. Moving to Supabase or a CMS means replacing one
+// line here with another adapter; nothing else in the API changes.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"pclaptop/api/internal/config"
+	"pclaptop/api/internal/httpapi"
+	"pclaptop/api/internal/store/jsonstore"
+)
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("api stopped with an error", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg := config.Load(os.Getenv)
+
+	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	slog.SetDefault(log)
+
+	// Ctrl+C and SIGTERM cancel this context, which starts the shutdown below.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Phase 1: JSON files on disk. The rest of the program only sees store.Store.
+	catalogue, err := jsonstore.Load(cfg.DataDir, log)
+	if err != nil {
+		return fmt.Errorf("loading catalogue: %w", err)
+	}
+
+	server := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           httpapi.New(catalogue, httpapi.Config{Logger: log, AllowedOrigins: cfg.CORSOrigins}),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	listenErr := make(chan error, 1)
+	go func() {
+		log.Info("api listening",
+			"addr", cfg.Addr,
+			"dataDir", cfg.DataDir,
+			"corsOrigins", cfg.CORSOrigins,
+		)
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			listenErr <- err
+		}
+	}()
+
+	select {
+	case err := <-listenErr:
+		return fmt.Errorf("serving: %w", err)
+	case <-ctx.Done():
+		log.Info("shutdown signal received")
+	}
+
+	// Give in-flight requests a bounded chance to finish before exiting.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("graceful shutdown: %w", err)
+	}
+
+	log.Info("api stopped cleanly")
+	return nil
+}

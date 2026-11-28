@@ -1,0 +1,194 @@
+package catalogschema
+
+import (
+	"strings"
+	"testing"
+)
+
+// A product document that satisfies every rule. Each case below changes one
+// thing, so a failure names the rule that stopped working.
+const validProduct = `{
+  "slug": "asus-tuf-a15",
+  "model": "Asus TUF A15",
+  "category": "equipos",
+  "price": {"amount": 1450, "currency": "USD"},
+  "specs": ["AMD Ryzen 7 7435HS", "8GB RAM"],
+  "image": {"url": "/media/pcs/tuf.webp", "alt": "Laptop Asus TUF A15"}
+}`
+
+const validCategory = `{
+  "slug": "monitores",
+  "label": "Monitores",
+  "description": "Pantallas de escritorio.",
+  "image": {"url": "/media/monitores/m.webp", "alt": "Monitor"},
+  "sortOrder": 2
+}`
+
+func TestValidateProduct(t *testing.T) {
+	tests := []struct {
+		name string
+		doc  string
+		want string // substring expected in the error; empty means valid
+	}{
+		{name: "valid", doc: validProduct},
+		{name: "valid with zero amount", doc: strings.Replace(validProduct, `"amount": 1450`, `"amount": 0`, 1)},
+		{
+			name: "missing model",
+			doc:  strings.Replace(validProduct, `"model": "Asus TUF A15",`, "", 1),
+			want: "model",
+		},
+		{
+			name: "blank model",
+			doc:  strings.Replace(validProduct, `"model": "Asus TUF A15"`, `"model": "   "`, 1),
+			want: "/model",
+		},
+		{
+			name: "slug with capitals",
+			doc:  strings.Replace(validProduct, `"slug": "asus-tuf-a15"`, `"slug": "Asus-TUF"`, 1),
+			want: "/slug",
+		},
+		{
+			name: "slug with trailing dash",
+			doc:  strings.Replace(validProduct, `"slug": "asus-tuf-a15"`, `"slug": "asus-"`, 1),
+			want: "/slug",
+		},
+		{
+			name: "category is not a slug",
+			doc:  strings.Replace(validProduct, `"category": "equipos"`, `"category": "Equipos"`, 1),
+			want: "/category",
+		},
+		{
+			name: "negative amount",
+			doc:  strings.Replace(validProduct, `"amount": 1450`, `"amount": -1`, 1),
+			want: "/price/amount",
+		},
+		{
+			name: "lowercase currency",
+			doc:  strings.Replace(validProduct, `"currency": "USD"`, `"currency": "usd"`, 1),
+			want: "/price/currency",
+		},
+		{
+			name: "four-letter currency",
+			doc:  strings.Replace(validProduct, `"currency": "USD"`, `"currency": "USDT"`, 1),
+			want: "/price/currency",
+		},
+		{
+			name: "no specs",
+			doc:  strings.Replace(validProduct, `"specs": ["AMD Ryzen 7 7435HS", "8GB RAM"]`, `"specs": []`, 1),
+			want: "/specs",
+		},
+		{
+			name: "empty spec entry",
+			doc:  strings.Replace(validProduct, `"8GB RAM"`, `"  "`, 1),
+			want: "/specs/1",
+		},
+		{
+			name: "missing image url",
+			doc:  strings.Replace(validProduct, `"url": "/media/pcs/tuf.webp"`, `"url": ""`, 1),
+			want: "/image/url",
+		},
+		{
+			name: "missing image alt",
+			doc:  strings.Replace(validProduct, `"alt": "Laptop Asus TUF A15"`, `"alt": ""`, 1),
+			want: "/image/alt",
+		},
+		{
+			name: "negative image width",
+			doc:  strings.Replace(validProduct, `"alt": "Laptop Asus TUF A15"`, `"alt": "Laptop", "width": -10`, 1),
+			want: "/image/width",
+		},
+		{
+			name: "unknown field",
+			doc:  strings.Replace(validProduct, `"slug": "asus-tuf-a15"`, `"slug": "asus-tuf-a15", "featured": true`, 1),
+			want: "featured",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateProduct([]byte(tt.doc))
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("expected valid, got: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("expected an error mentioning %q, got nil", tt.want)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("expected the error to mention %q, got %q", tt.want, err.Error())
+			}
+		})
+	}
+}
+
+func TestValidateCategory(t *testing.T) {
+	tests := []struct {
+		name string
+		doc  string
+		want string
+	}{
+		{name: "valid", doc: validCategory},
+		{name: "valid without optional fields", doc: `{"slug": "repuestos", "label": "Repuestos"}`},
+		{
+			name: "slug with capitals",
+			doc:  strings.Replace(validCategory, `"slug": "monitores"`, `"slug": "Monitores"`, 1),
+			want: "/slug",
+		},
+		{
+			name: "blank label",
+			doc:  strings.Replace(validCategory, `"label": "Monitores"`, `"label": " "`, 1),
+			want: "/label",
+		},
+		{
+			name: "negative sort order",
+			doc:  strings.Replace(validCategory, `"sortOrder": 2`, `"sortOrder": -1`, 1),
+			want: "/sortOrder",
+		},
+		{
+			name: "image without url",
+			doc:  strings.Replace(validCategory, `"url": "/media/monitores/m.webp"`, `"url": ""`, 1),
+			want: "/image/url",
+		},
+		{
+			name: "image without alt",
+			doc:  strings.Replace(validCategory, `"alt": "Monitor"`, `"alt": ""`, 1),
+			want: "/image/alt",
+		},
+		{
+			name: "unknown field",
+			doc:  strings.Replace(validCategory, `"slug": "monitores"`, `"slug": "monitores", "color": "red"`, 1),
+			want: "color",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateCategory([]byte(tt.doc))
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("expected valid, got: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("expected an error mentioning %q, got nil", tt.want)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("expected the error to mention %q, got %q", tt.want, err.Error())
+			}
+		})
+	}
+}
+
+func TestSchemasDeclareDraft2020_12(t *testing.T) {
+	for name, schema := range map[string][]byte{
+		"product":  ProductSchema(),
+		"category": CategorySchema(),
+	} {
+		if !strings.Contains(string(schema), `"https://json-schema.org/draft/2020-12/schema"`) {
+			t.Fatalf("%s schema does not declare Draft 2020-12", name)
+		}
+	}
+}

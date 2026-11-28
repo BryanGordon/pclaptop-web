@@ -1,0 +1,124 @@
+package httpapi
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+
+	"pclaptop/api/internal/catalog"
+	"pclaptop/api/internal/store"
+)
+
+// health answers the liveness probe. It is deliberately outside the /api/v1
+// envelope: it reports the process, not a catalogue resource.
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
+	if !allowGet(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// listProducts serves the catalogue, optionally narrowed with ?category=<slug>.
+func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
+	if !allowGet(w, r) {
+		return
+	}
+	filter := store.ProductFilter{Category: r.URL.Query().Get("category")}
+	products, err := s.store.ListProducts(r.Context(), filter)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if products == nil {
+		// A nil slice marshals to null; the contract promises an array.
+		products = []catalog.Product{}
+	}
+	writeJSON(w, http.StatusOK, listResponse[catalog.Product]{
+		Data: products,
+		Meta: meta{Count: len(products)},
+	})
+}
+
+// getProduct serves one product by slug.
+func (s *Server) getProduct(w http.ResponseWriter, r *http.Request) {
+	if !allowGet(w, r) {
+		return
+	}
+	slug := r.PathValue("slug")
+	product, err := s.store.GetProduct(r.Context(), slug)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, codeNotFound, fmt.Sprintf("product %q not found", slug))
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, itemResponse[catalog.Product]{Data: product})
+}
+
+// listCategories serves every category, ready for the storefront menus.
+func (s *Server) listCategories(w http.ResponseWriter, r *http.Request) {
+	if !allowGet(w, r) {
+		return
+	}
+	categories, err := s.store.ListCategories(r.Context())
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	if categories == nil {
+		categories = []catalog.Category{}
+	}
+	writeJSON(w, http.StatusOK, listResponse[catalog.Category]{
+		Data: categories,
+		Meta: meta{Count: len(categories)},
+	})
+}
+
+// getCategory serves one category by slug.
+func (s *Server) getCategory(w http.ResponseWriter, r *http.Request) {
+	if !allowGet(w, r) {
+		return
+	}
+	slug := r.PathValue("slug")
+	category, err := s.store.GetCategory(r.Context(), slug)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, codeNotFound, fmt.Sprintf("category %q not found", slug))
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, itemResponse[catalog.Category]{Data: category})
+}
+
+// notFound answers every path the router does not know.
+func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotFound, codeNotFound,
+		fmt.Sprintf("no route for %s %s", r.Method, r.URL.Path))
+}
+
+// internalError logs the real cause and returns a generic message: the client
+// keeps a stable contract, the operator keeps the detail, and the detail never
+// leaks out of the server.
+func (s *Server) internalError(w http.ResponseWriter, r *http.Request, err error) {
+	s.log.Error("request failed",
+		"method", r.Method,
+		"path", r.URL.Path,
+		"error", err,
+	)
+	writeError(w, http.StatusInternalServerError, codeInternal, "the server could not complete the request")
+}
+
+// allowGet enforces the single method every endpoint supports and answers 405
+// with the contract envelope when it does not match.
+func allowGet(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method == http.MethodGet {
+		return true
+	}
+	w.Header().Set("Allow", http.MethodGet)
+	writeError(w, http.StatusMethodNotAllowed, codeMethodNotAllowed, "this endpoint only accepts GET")
+	return false
+}

@@ -1,0 +1,41 @@
+// Package store is the port the API reads the catalogue through.
+//
+// The HTTP layer only ever talks to this interface. Today an adapter reads JSON
+// files from disk; the day the catalogue moves to Supabase or a CMS, a second
+// adapter implements the same four methods and cmd/api picks it — handlers,
+// envelopes, contracts and the front-end stay untouched.
+//
+// Every method takes a context.Context and returns an error because a remote
+// source (a database, an HTTP API) can be slow or fail, even though a local
+// file read practically never does. The port is already shaped for that day.
+package store
+
+import (
+	"context"
+	"errors"
+
+	"pclaptop/api/internal/catalog"
+)
+
+// ErrNotFound reports that a lookup matched nothing. Adapters must return it
+// (wrapped or not) so the HTTP layer can answer 404 without inspecting strings.
+var ErrNotFound = errors.New("not found")
+
+// ProductFilter narrows a product list. The zero value means "every product",
+// so new filters can be added later without changing existing callers.
+type ProductFilter struct {
+	// Category limits the list to one category slug. Empty means all of them.
+	Category string
+}
+
+// Store is the catalogue source of truth as seen by the application.
+type Store interface {
+	// ListProducts returns the products matching filter, in a stable order.
+	ListProducts(ctx context.Context, filter ProductFilter) ([]catalog.Product, error)
+	// GetProduct returns one product by slug, or ErrNotFound.
+	GetProduct(ctx context.Context, slug string) (catalog.Product, error)
+	// ListCategories returns every category, in a stable order.
+	ListCategories(ctx context.Context) ([]catalog.Category, error)
+	// GetCategory returns one category by slug, or ErrNotFound.
+	GetCategory(ctx context.Context, slug string) (catalog.Category, error)
+}
