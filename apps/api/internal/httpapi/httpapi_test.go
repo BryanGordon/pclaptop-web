@@ -383,3 +383,64 @@ func TestCORSHeadersArePresentOnErrors(t *testing.T) {
 		t.Fatalf("expected CORS headers on errors too, got %q", got)
 	}
 }
+
+func TestQueryAllowsTheDeclaredCategoryFilter(t *testing.T) {
+	rec := do(t, newTestHandler(seededStore()), http.MethodGet, "/api/v1/products?category=monitores", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := decodeBody[listResponse[catalog.Product]](t, rec)
+	if body.Meta.Count != 1 || body.Data[0].Category != "monitores" {
+		t.Fatalf("expected only the monitors, got %+v", body)
+	}
+}
+
+func TestQueryAllowsAValidSlugWithNoMatches(t *testing.T) {
+	rec := do(t, newTestHandler(seededStore()), http.MethodGet, "/api/v1/products?category=teclados", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := decodeBody[listResponse[catalog.Product]](t, rec)
+	if body.Meta.Count != 0 || len(body.Data) != 0 {
+		t.Fatalf("expected an empty list, got %+v", body)
+	}
+}
+
+// TestQueryRejects pins the query contract: anything the endpoint does not
+// declare is a client error instead of a silently unfiltered collection.
+func TestQueryRejects(t *testing.T) {
+	cases := map[string]string{
+		"unknown parameter":     "/api/v1/products?categroy=monitores",
+		"empty value":           "/api/v1/products?category=",
+		"invalid slug":          "/api/v1/products?category=Tarjetas%20Gr%C3%A1ficas",
+		"repeated parameter":    "/api/v1/products?category=equipos&category=monitores",
+		"categories with query": "/api/v1/categories?x=y",
+	}
+	for name, target := range cases {
+		t.Run(name, func(t *testing.T) {
+			assertInvalidQuery(t, do(t, newTestHandler(seededStore()), http.MethodGet, target, nil))
+		})
+	}
+}
+
+// TestQueryTreatsAnEmptyQueryAsNoQuery pins the rule clients cannot be trusted
+// to preserve: a trailing "?" is the same URL as no query (RFC 3986), so it must
+// produce the same answer.
+func TestQueryTreatsAnEmptyQueryAsNoQuery(t *testing.T) {
+	for _, target := range []string{"/api/v1/products?", "/api/v1/categories?"} {
+		rec := do(t, newTestHandler(seededStore()), http.MethodGet, target, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: expected 200, got %d", target, rec.Code)
+		}
+	}
+}
+
+func assertInvalidQuery(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", rec.Code)
+	}
+	if body := decodeBody[errorEnvelope](t, rec); body.Error.Code != codeInvalidQuery {
+		t.Fatalf("expected code %s, got %+v", codeInvalidQuery, body.Error)
+	}
+}

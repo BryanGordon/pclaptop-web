@@ -52,6 +52,3 @@ func New(st store.Store, cfg Config) http.Handler {
 	// layer answers with an error or a panic is recovered.
 	return withCORS(cfg.AllowedOrigins, observe(log, mux))
 }
-
-// Preguntar como resulta la arquitectura con la implementacion  de los contracts, parecen dos apis unidas en una.
-// Preguntar como funciona por debajo al usar las dos formas en una.

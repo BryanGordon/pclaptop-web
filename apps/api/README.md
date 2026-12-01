@@ -77,9 +77,19 @@ survive a test run.
 | `GET` | `/api/v1/categories` | `{ "data": [Category], "meta": { "count": n } }` |
 | `GET` | `/api/v1/categories/{slug}` | `{ "data": Category }` |
 
+The query string is part of the contract, not decoration. `/api/v1/products`
+accepts exactly one parameter, `category`, once, with a slug value: a typo
+(`?categroy=…`) answers `400 invalid_query` instead of a `200` carrying the
+whole catalogue. A well-formed slug that matches nothing is still a `200` with
+`"count": 0`, because that is a valid filter with no results, not an error.
+`/api/v1/categories` accepts no parameters at all; `/healthz` ignores its query
+string so probes can add cache-busters. A trailing `?` with nothing after it is
+the same URL as no query (RFC 3986), and clients disagree on whether they keep
+it, so it answers normally instead of failing.
+
 Every failure uses the same envelope: `{ "error": { "code", "message" } }`, with
-codes `not_found`, `method_not_allowed` and `internal`. Unknown routes and wrong
-methods answer JSON too — nothing falls back to plain text.
+codes `invalid_query`, `not_found`, `method_not_allowed` and `internal`. Unknown
+routes and wrong methods answer JSON too — nothing falls back to plain text.
 
 ## Data files
 

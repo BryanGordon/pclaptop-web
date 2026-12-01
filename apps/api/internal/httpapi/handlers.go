@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"pclaptop/api/internal/catalog"
+	"pclaptop/api/internal/catalogschema"
 	"pclaptop/api/internal/store"
 )
 
@@ -23,7 +24,15 @@ func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
 	if !allowGet(w, r) {
 		return
 	}
-	filter := store.ProductFilter{Category: r.URL.Query().Get("category")}
+	if !checkQuery(w, r, "category") {
+		return
+	}
+	category := r.URL.Query().Get("category")
+	if category != "" && !catalogschema.MatchesSlug(category) {
+		writeError(w, http.StatusBadRequest, codeInvalidQuery, fmt.Sprintf("category %q must be a slug", category))
+		return
+	}
+	filter := store.ProductFilter{Category: category}
 	products, err := s.store.ListProducts(r.Context(), filter)
 	if err != nil {
 		s.internalError(w, r, err)
@@ -60,6 +69,9 @@ func (s *Server) getProduct(w http.ResponseWriter, r *http.Request) {
 // listCategories serves every category, ready for the storefront menus.
 func (s *Server) listCategories(w http.ResponseWriter, r *http.Request) {
 	if !allowGet(w, r) {
+		return
+	}
+	if !checkQuery(w, r) {
 		return
 	}
 	categories, err := s.store.ListCategories(r.Context())
@@ -121,4 +133,36 @@ func allowGet(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("Allow", http.MethodGet)
 	writeError(w, http.StatusMethodNotAllowed, codeMethodNotAllowed, "this endpoint only accepts GET")
 	return false
+}
+
+// checkQuery enforces the endpoint's query contract: only the parameters it
+// declares, each one once, each one with a value. A typo would otherwise filter
+// nothing and return the whole collection with a 200, which is the wrong answer
+// delivered silently.
+//
+// A trailing "?" with nothing after it is not an error: RFC 3986 calls it the
+// same URL as no query, and clients disagree on preserving it, so rejecting it
+// would depend on the caller instead of on the request.
+func checkQuery(w http.ResponseWriter, r *http.Request, allowed ...string) bool {
+	query := r.URL.Query()
+	known := make(map[string]struct{}, len(allowed))
+	for _, name := range allowed {
+		known[name] = struct{}{}
+	}
+
+	for name, values := range query {
+		if _, ok := known[name]; !ok {
+			writeError(w, http.StatusBadRequest, codeInvalidQuery, fmt.Sprintf("unknown query parameter %q", name))
+			return false
+		}
+		if len(values) > 1 {
+			writeError(w, http.StatusBadRequest, codeInvalidQuery, fmt.Sprintf("query parameter %q must not be repeated", name))
+			return false
+		}
+		if values[0] == "" {
+			writeError(w, http.StatusBadRequest, codeInvalidQuery, fmt.Sprintf("query parameter %q must not be empty", name))
+			return false
+		}
+	}
+	return true
 }

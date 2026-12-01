@@ -34,6 +34,7 @@ type (
 // Error codes. They are part of the contract, so clients switch on these, never
 // on the message text.
 const (
+	codeInvalidQuery     = "invalid_query"
 	codeNotFound         = "not_found"
 	codeMethodNotAllowed = "method_not_allowed"
 	codeInternal         = "internal"

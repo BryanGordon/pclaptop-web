@@ -53,6 +53,27 @@ func ValidateProduct(doc []byte) error { return validate(productOnce, doc) }
 // ValidateCategory reports whether doc is a valid category document.
 func ValidateCategory(doc []byte) error { return validate(categoryOnce, doc) }
 
+// MatchesSlug reports whether s satisfies the slug pattern the catalogue
+// documents declare. The rule lives in the struct tags, so this reads it from
+// the compiled schema instead of keeping a second copy of the expression in the
+// HTTP layer.
+func MatchesSlug(s string) bool {
+	schema, err := productOnce()
+	if err != nil {
+		return false
+	}
+	// The document is a $ref to $defs/Product, so the properties live on the
+	// referenced schema, not on the root.
+	for schema.Ref != nil {
+		schema = schema.Ref
+	}
+	slug, ok := schema.Properties["slug"]
+	if !ok || slug.Pattern == nil {
+		return false
+	}
+	return slug.Pattern.MatchString(s)
+}
+
 func compile(name string, raw []byte) (*jsonschema.Schema, error) {
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 	if err != nil {

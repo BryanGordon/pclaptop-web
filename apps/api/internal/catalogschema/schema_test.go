@@ -123,6 +123,24 @@ func TestValidateProduct(t *testing.T) {
 	}
 }
 
+func TestMatchesSlug(t *testing.T) {
+	cases := map[string]bool{
+		"monitores":         true,
+		"tarjetas-graficas": true,
+		"a1":                true,
+		"Tarjetas":          false,
+		"tarjetas graficas": false,
+		"tarjetas_graficas": false,
+		"-monitores":        false,
+		"monitores-":        false,
+	}
+	for slug, want := range cases {
+		if got := MatchesSlug(slug); got != want {
+			t.Errorf("MatchesSlug(%q) = %v, want %v", slug, got, want)
+		}
+	}
+}
+
 func TestValidateCategory(t *testing.T) {
 	tests := []struct {
 		name string
