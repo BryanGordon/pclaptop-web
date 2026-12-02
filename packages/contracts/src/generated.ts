@@ -9,6 +9,6 @@ export const productSchema = z.object({ "slug": z.string().regex(new RegExp("^[a
 export type Product = z.infer<typeof productSchema>
 
 /** A group of products, with the text its landing page shows. */
-export const categorySchema = z.object({ "slug": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")), "label": z.string().regex(new RegExp("\\S")), "description": z.string().optional(), "image": z.object({ "url": z.string().regex(new RegExp("\\S")), "alt": z.string().regex(new RegExp("\\S")), "width": z.number().int().gte(0).optional(), "height": z.number().int().gte(0).optional() }).strict().optional(), "sortOrder": z.number().int().gte(0).optional() }).strict()
+export const categorySchema = z.object({ "slug": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")), "label": z.string().regex(new RegExp("\\S")), "description": z.string().optional(), "sortOrder": z.number().int().gte(0).optional() }).strict()
 
 export type Category = z.infer<typeof categorySchema>

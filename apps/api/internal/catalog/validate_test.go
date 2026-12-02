@@ -79,14 +79,11 @@ func TestCategoryValidate(t *testing.T) {
 		{name: "slug with capitals", mutate: func(c *Category) { c.Slug = "Equipos" }, wantSub: "slug"},
 		{name: "empty label", mutate: func(c *Category) { c.Label = "  " }, wantSub: "label"},
 		{name: "negative sort order", mutate: func(c *Category) { c.SortOrder = -1 }, wantSub: "sortOrder"},
-		{name: "image without alt", mutate: func(c *Category) { c.Image = &Image{URL: "/media/x.webp"} }, wantSub: "/image/alt"},
-		{name: "image without url", mutate: func(c *Category) { c.Image = &Image{Alt: "Monitor"} }, wantSub: "/image/url"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := validCategory()
-			c.Image = &Image{URL: "/media/monitores/m.webp", Alt: "Monitor"}
 			tt.mutate(&c)
 			err := c.Validate()
 			if tt.wantSub == "" {

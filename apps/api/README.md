@@ -98,7 +98,7 @@ Two optional files: `categories.json` and `products.json`.
 
 | File | Shape |
 | --- | --- |
-| `categories.json` | `[{ "slug", "label", "description"?, "image"?, "sortOrder"? }]` |
+| `categories.json` | `[{ "slug", "label", "description"?, "sortOrder"? }]` |
 | `products.json` | `[{ "slug", "model", "category", "price", "specs", "image" }]` |
 
 ```json

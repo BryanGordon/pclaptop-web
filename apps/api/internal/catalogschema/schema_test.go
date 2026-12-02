@@ -20,7 +20,6 @@ const validCategory = `{
   "slug": "monitores",
   "label": "Monitores",
   "description": "Pantallas de escritorio.",
-  "image": {"url": "/media/monitores/m.webp", "alt": "Monitor"},
   "sortOrder": 2
 }`
 
@@ -165,14 +164,9 @@ func TestValidateCategory(t *testing.T) {
 			want: "/sortOrder",
 		},
 		{
-			name: "image without url",
-			doc:  strings.Replace(validCategory, `"url": "/media/monitores/m.webp"`, `"url": ""`, 1),
-			want: "/image/url",
-		},
-		{
-			name: "image without alt",
-			doc:  strings.Replace(validCategory, `"alt": "Monitor"`, `"alt": ""`, 1),
-			want: "/image/alt",
+			name: "image is not part of the contract",
+			doc:  strings.Replace(validCategory, `"label": "Monitores"`, `"label": "Monitores", "image": {"url": "/media/monitores/m.webp", "alt": "Monitor"}`, 1),
+			want: "image",
 		},
 		{
 			name: "unknown field",
