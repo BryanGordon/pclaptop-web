@@ -153,3 +153,6 @@ vite.config.ts.timestamp-*
 
 # Go build output
 apps/api/bin/
+
+# Local catalogue data; the real content comes from the CMS
+apps/api/data/*.json
