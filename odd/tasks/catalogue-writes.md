@@ -7,7 +7,7 @@ Rama `feat/backend-api`. Runner: `go -C apps/api test ./...`. Verificación func
 - **S1** — «Bien entonces pasemos a realizar los metodos POST.»: `POST /api/v1/products` crea un producto y responde `201` con `{ "data": Product }` y `Location: /api/v1/products/<slug>`.
 - **S2** — «Productos y categorías»: `POST /api/v1/categories` hace lo mismo con `Category` (mismo cuerpo que el recurso, `Location: /api/v1/categories/<slug>`).
 - **S3** — «En los JSON del disco»: lo creado se persiste en `data/*.json` con escritura atómica (temporal + rename), un mutex serializa las escrituras y el snapshot en memoria se actualiza solo después de que el fichero esté escrito. Si la escritura falla, memoria y respuesta no cambian.
-- **S4** — «El cliente lo envía» (slug): el cuerpo lleva `slug`, obligatorio, con el patrón de slug. Un slug ya existente responde `409 conflict`; el servidor no inventa sufijos.
+- **S4** — «El cliente lo envía» (slug): el cuerpo lleva `slug`, obligatorio, con el patrón de slug. Un slug ya existente responde `409 conflict` con «the slug is already taken»: el mensaje no repite el slug, ese valor va al log del servidor. El servidor no inventa sufijos.
 - **S5** — `createdAt` no forma parte del cuerpo: lo sella el servidor con el reloj inyectable. Así `new` empieza a ser real para lo creado.
 - **S6** — Validación: el cuerpo se valida contra el schema de entrada (campos obligatorios, patrones, `storage` no vacío), y el catálogo contra sus reglas (la categoría existe, las tags están en `filters.json`). Fallo → `400 invalid_body`; duplicado → `409 conflict`; `Content-Type` que no es `application/json` → `415 unsupported_media_type`; cuerpo por encima del límite → `413 payload_too_large`. El mensaje de un `invalid_body` de cuerpo es una frase fija («the body does not match the product contract» / «…category contract»): no nombra campos, patrones, propiedades ni reglas, porque eso describe cómo está construida la validación; el detalle va al log del servidor. Los errores de las reglas del catálogo nombran el valor ofensor (`category "x" does not exist`, `brand "y" is not a declared value`), nunca el vocabulario ni el mecanismo detrás.
 - **S7** — «No hace falta auth en esta fase del proyecto, implementaremos el auth cuando lleguemos al CMS.»: los POST no llevan autenticación. Se documenta como deuda explícita: el puerto de escritura no debe exponerse fuera de local hasta que exista auth.
@@ -26,6 +26,7 @@ Rama `feat/backend-api`. Runner: `go -C apps/api test ./...`. Verificación func
 | T6 | Contrato zod: schema de entrada y enum de códigos | S8 | inline | hecho |
 | T7 | Documentación | S7, S8 | inline | hecho |
 | T8 | Mensajes de error sin detalle interno (frase fija + detalle al log) | S6 | inline | hecho |
+| T9 | El 409 no repite el slug: frase fija + detalle al log | S4 | inline | hecho |
 
 ## Log
 
@@ -48,4 +49,8 @@ Rama `feat/backend-api`. Runner: `go -C apps/api test ./...`. Verificación func
 - **L9** — Corrección (user, verbatim, 2026-12-03): «Ok he probado los POST y tengo varias cosas que corregir y preguntarte. La primera hay un error en los mensajes, te hace falta un espacio antes de los "\n" para los saltos de linea, ahora se ven dentro del mensaje, aparte proporcionas mucha informacion irrelevante dentro del mensaje como los campos faltantes y los patrones de validacion de los datos, eso puede dar problemas de seguridad porque estamos dando informacion de como esta construida la api por debajo.»
 
 - **L10** — Mensajes (2026-12-03, T8). El error crudo del validador de schema (varias líneas, campos faltantes, patrones, propiedades no permitidas) deja de viajar al cliente: `rejectBody` responde `400 invalid_body` con una frase fija por recurso y registra el detalle con `s.log.Warn`. Los motivos del store pasan a nombrar solo el valor: `category %q does not exist` y `%s %q is not a declared value` (la misma redacción que ya usaba el filtro de query, así que el vocabulario queda unificado). Un fallo de forma en el store — inalcanzable desde HTTP, que ya validó el cuerpo — responde también una frase genérica en vez del volcado del schema. `TestRejectedBodyKeepsTheRulesOutOfTheMessage` fija las dos mitades: el cuerpo no contiene `specs`, `model`, `image`, `required`, `pattern` ni `additional`, y el log sí contiene el detalle.
+
+- **L11** — Corrección (user, verbatim, 2026-12-03): «Perfecto, me olvide de mencionartelo pero tambien pasa con los 409 conflict, muestra demasiada informacion sobre el slug y el valor que ya existe, solucionalo de la misma forma,»
+
+- **L12** — Conflicto (2026-12-03, T9). El `409` deja de reenviar `slug "x" already exists`: `writeCreateError` registra el motivo con `s.log.Warn` y responde «the slug is already taken». El motivo del `store.ConflictError` pasa a ser detalle de operador (documentado en `store.go`); el `InvalidError` sigue siendo texto para el cliente. `TestConflictKeepsTheSlugOutOfTheMessage` fija que el cuerpo no contiene el slug y que el log sí.
 

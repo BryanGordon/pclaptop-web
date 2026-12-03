@@ -137,8 +137,9 @@ with its new URL.
 - The same schema that guards the files validates the body, and the catalogue
   rules then run against the stored data: the category must exist and every tag
   must be declared in `filters.json`, otherwise `400 invalid_body`.
-- `slug` is required and unique: a duplicate answers `409 conflict`, and the
-  server never invents suffixes.
+- `slug` is required and unique: a duplicate answers `409 conflict` with `the
+  slug is already taken`, and the server never invents suffixes. The message does
+  not echo the slug back; the taken value is logged on the server.
 - An `invalid_body` message is deliberately terse: it says which contract the body
   did not match and nothing else. The schema knows the missing fields, the patterns
   and the properties it rejects; echoing that back would hand a client a map of the

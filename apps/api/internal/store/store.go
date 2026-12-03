@@ -33,9 +33,13 @@ var ErrConflict = errors.New("conflict")
 // the domain, this one belongs to the store because it depends on its contents.
 var ErrInvalid = errors.New("invalid")
 
-// ConflictError and InvalidError carry the reason a create was rejected in the
-// wording a client can read. They unwrap to their sentinel, so errors.Is keeps
-// classifying while err.Error() stays one sentence instead of a log line.
+// ConflictError and InvalidError carry the reason a create was rejected. They
+// unwrap to their sentinel, so errors.Is keeps classifying while err.Error()
+// stays one sentence.
+//
+// The InvalidError reason is meant for the client: it names the offending field
+// and value. The ConflictError reason names the slug that is taken, which is
+// operator detail; the transport logs it and answers with a fixed sentence.
 type ConflictError struct {
 	Reason string
 }

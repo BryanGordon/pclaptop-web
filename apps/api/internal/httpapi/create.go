@@ -99,11 +99,18 @@ func (s *Server) rejectBody(w http.ResponseWriter, r *http.Request, resource str
 // taken slug is a conflict, a body that breaks a catalogue rule is the client's,
 // and anything else is ours to log behind a generic 500. The store's
 // InvalidError reasons are written for a client: they name the field and the
-// value, never the rules or the vocabulary behind them.
+// value, never the rules or the vocabulary behind them. A ConflictError reason
+// names the slug that is taken, which is operator detail: it goes to the log and
+// the client only learns that the slug is unavailable.
 func (s *Server) writeCreateError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, store.ErrConflict):
-		writeError(w, http.StatusConflict, codeConflict, err.Error())
+		s.log.Warn("rejected duplicate slug",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"error", err,
+		)
+		writeError(w, http.StatusConflict, codeConflict, "the slug is already taken")
 	case errors.Is(err, store.ErrInvalid):
 		writeError(w, http.StatusBadRequest, codeInvalidBody, err.Error())
 	default:

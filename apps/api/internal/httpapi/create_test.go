@@ -217,7 +217,7 @@ func TestCreateProductMapsStoreOutcomes(t *testing.T) {
 			storeErr:    store.ConflictError{Reason: `slug "monitor-27" already exists`},
 			wantStatus:  http.StatusConflict,
 			wantCode:    codeConflict,
-			wantMessage: "monitor-27",
+			wantMessage: "the slug is already taken",
 		},
 		{
 			name:        "unknown category",
@@ -259,6 +259,34 @@ func TestCreateProductMapsStoreOutcomes(t *testing.T) {
 			t.Fatal("the internal message leaked to the client")
 		}
 	})
+}
+
+// TestConflictKeepsTheSlugOutOfTheMessage mirrors the body rule: the slug that
+// is already taken is operator detail, so it goes to the log and the client only
+// learns that the slug is unavailable.
+func TestConflictKeepsTheSlugOutOfTheMessage(t *testing.T) {
+	var logs bytes.Buffer
+	st := seededStore()
+	st.createErr = store.ConflictError{Reason: `slug "monitor-27" already exists`}
+	h := New(st, Config{
+		Logger:         slog.New(slog.NewTextHandler(&logs, nil)),
+		AllowedOrigins: []string{testOrigin},
+	})
+
+	rec := doBody(t, h, http.MethodPost, "/api/v1/products", "application/json", newProductBody)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409, got %d: %s", rec.Code, rec.Body.String())
+	}
+	envelope := decodeBody[errorEnvelope](t, rec)
+	if envelope.Error.Message != "the slug is already taken" {
+		t.Fatalf("unexpected message %q", envelope.Error.Message)
+	}
+	if strings.Contains(rec.Body.String(), "monitor-27") {
+		t.Fatalf("the message must not echo the slug: %s", rec.Body.String())
+	}
+	if !strings.Contains(logs.String(), "monitor-27") {
+		t.Fatalf("the slug must reach the log, got %q", logs.String())
+	}
 }
 
 func TestCreateProductRejectsAQueryString(t *testing.T) {
