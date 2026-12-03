@@ -58,7 +58,7 @@ func ValidateProductAgainst(p Product, categories []Category, vocabulary FilterV
 		}
 	}
 	if !declared {
-		return fmt.Errorf("category %q is not declared in categories", p.Category)
+		return fmt.Errorf("category %q does not exist", p.Category)
 	}
 
 	if p.Tags == nil {
@@ -90,7 +90,9 @@ func ValidateProductAgainst(p Product, categories []Category, vocabulary FilterV
 }
 
 // undeclared builds the one message both the loader and the create path use, so
-// a client sees the same wording whichever way the value arrived.
+// a client sees the same wording whichever way the value arrived. It names the
+// field and the value — the only thing the caller can act on — and never the
+// vocabulary behind it.
 func undeclared(facet, value string) error {
-	return fmt.Errorf("%s %q is not declared in the filter vocabulary", facet, value)
+	return fmt.Errorf("%s %q is not a declared value", facet, value)
 }

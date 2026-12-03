@@ -341,7 +341,7 @@ func TestLoadRejectsUndeclaredTag(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected a vocabulary error, got nil")
 	}
-	if !strings.Contains(err.Error(), `brand "lenovo" is not declared`) {
+	if !strings.Contains(err.Error(), `brand "lenovo" is not a declared value`) {
 		t.Fatalf("unexpected error: %q", err.Error())
 	}
 }

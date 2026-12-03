@@ -32,12 +32,12 @@ func (s *Server) createProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := catalogschema.ValidateNewProduct(body); err != nil {
-		writeError(w, http.StatusBadRequest, codeInvalidBody, err.Error())
+		s.rejectBody(w, r, "product", err)
 		return
 	}
 	input, err := decodeJSON[catalog.NewProduct](body)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, codeInvalidBody, err.Error())
+		s.rejectBody(w, r, "product", err)
 		return
 	}
 
@@ -62,12 +62,12 @@ func (s *Server) createCategory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := catalogschema.ValidateCategory(body); err != nil {
-		writeError(w, http.StatusBadRequest, codeInvalidBody, err.Error())
+		s.rejectBody(w, r, "category", err)
 		return
 	}
 	category, err := decodeJSON[catalog.Category](body)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, codeInvalidBody, err.Error())
+		s.rejectBody(w, r, "category", err)
 		return
 	}
 
@@ -81,9 +81,25 @@ func (s *Server) createCategory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, itemResponse[catalog.Category]{Data: category})
 }
 
+// rejectBody answers a 400 with a fixed sentence and keeps the detail in the
+// log. The schema knows which fields are missing, which patterns failed and
+// which properties are not allowed; echoing that back would hand a client a map
+// of the validation rules, so the response says only that the body is wrong.
+func (s *Server) rejectBody(w http.ResponseWriter, r *http.Request, resource string, err error) {
+	s.log.Warn("rejected request body",
+		"method", r.Method,
+		"path", r.URL.Path,
+		"error", err,
+	)
+	writeError(w, http.StatusBadRequest, codeInvalidBody,
+		"the body does not match the "+resource+" contract")
+}
+
 // writeCreateError maps the store's create outcomes onto the error contract: a
 // taken slug is a conflict, a body that breaks a catalogue rule is the client's,
-// and anything else is ours to log behind a generic 500.
+// and anything else is ours to log behind a generic 500. The store's
+// InvalidError reasons are written for a client: they name the field and the
+// value, never the rules or the vocabulary behind them.
 func (s *Server) writeCreateError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, store.ErrConflict):

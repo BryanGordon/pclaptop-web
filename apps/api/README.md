@@ -139,6 +139,12 @@ with its new URL.
   must be declared in `filters.json`, otherwise `400 invalid_body`.
 - `slug` is required and unique: a duplicate answers `409 conflict`, and the
   server never invents suffixes.
+- An `invalid_body` message is deliberately terse: it says which contract the body
+  did not match and nothing else. The schema knows the missing fields, the patterns
+  and the properties it rejects; echoing that back would hand a client a map of the
+  validation, so the detail is logged on the server instead. The same goes for the
+  catalogue rules: the message names the offending value, never the vocabulary
+  behind it.
 
 ```bash
 curl -i -X POST http://localhost:8080/api/v1/products \

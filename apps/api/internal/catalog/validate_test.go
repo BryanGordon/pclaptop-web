@@ -200,7 +200,7 @@ func TestValidateProductsChecksCatalogueConsistency(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected an error, got nil")
 		}
-		if !strings.Contains(err.Error(), `brand "lenovo" is not declared`) {
+		if !strings.Contains(err.Error(), `brand "lenovo" is not a declared value`) {
 			t.Fatalf("unexpected error: %q", err.Error())
 		}
 	})
@@ -212,7 +212,7 @@ func TestValidateProductsChecksCatalogueConsistency(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected an error, got nil")
 		}
-		if !strings.Contains(err.Error(), `storage "256gb" is not declared`) {
+		if !strings.Contains(err.Error(), `storage "256gb" is not a declared value`) {
 			t.Fatalf("unexpected error: %q", err.Error())
 		}
 	})

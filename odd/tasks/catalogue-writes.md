@@ -9,7 +9,7 @@ Rama `feat/backend-api`. Runner: `go -C apps/api test ./...`. Verificación func
 - **S3** — «En los JSON del disco»: lo creado se persiste en `data/*.json` con escritura atómica (temporal + rename), un mutex serializa las escrituras y el snapshot en memoria se actualiza solo después de que el fichero esté escrito. Si la escritura falla, memoria y respuesta no cambian.
 - **S4** — «El cliente lo envía» (slug): el cuerpo lleva `slug`, obligatorio, con el patrón de slug. Un slug ya existente responde `409 conflict`; el servidor no inventa sufijos.
 - **S5** — `createdAt` no forma parte del cuerpo: lo sella el servidor con el reloj inyectable. Así `new` empieza a ser real para lo creado.
-- **S6** — Validación: el cuerpo se valida contra el schema de entrada (campos obligatorios, patrones, `storage` no vacío), y el catálogo contra sus reglas (la categoría existe, las tags están en `filters.json`). Fallo → `400 invalid_body`; duplicado → `409 conflict`; `Content-Type` que no es `application/json` → `415 unsupported_media_type`; cuerpo por encima del límite → `413 payload_too_large`.
+- **S6** — Validación: el cuerpo se valida contra el schema de entrada (campos obligatorios, patrones, `storage` no vacío), y el catálogo contra sus reglas (la categoría existe, las tags están en `filters.json`). Fallo → `400 invalid_body`; duplicado → `409 conflict`; `Content-Type` que no es `application/json` → `415 unsupported_media_type`; cuerpo por encima del límite → `413 payload_too_large`. El mensaje de un `invalid_body` de cuerpo es una frase fija («the body does not match the product contract» / «…category contract»): no nombra campos, patrones, propiedades ni reglas, porque eso describe cómo está construida la validación; el detalle va al log del servidor. Los errores de las reglas del catálogo nombran el valor ofensor (`category "x" does not exist`, `brand "y" is not a declared value`), nunca el vocabulario ni el mecanismo detrás.
 - **S7** — «No hace falta auth en esta fase del proyecto, implementaremos el auth cuando lleguemos al CMS.»: los POST no llevan autenticación. Se documenta como deuda explícita: el puerto de escritura no debe exponerse fuera de local hasta que exista auth.
 - **S8** — Contrato: el schema de entrada se genera desde los structs (`product-input.schema.json`) y el zod lo publica; el enum de códigos de error del contrato incluye los que usa la API.
 - **S9** — Solo POST. `PUT`, `PATCH` y `DELETE` quedan fuera de esta fase y el router los rechaza con `405`.
@@ -25,6 +25,7 @@ Rama `feat/backend-api`. Runner: `go -C apps/api test ./...`. Verificación func
 | T5 | `httpapi`: decodificación estricta, POST, códigos y `Location` | S1, S2, S6, S9 | inline | hecho |
 | T6 | Contrato zod: schema de entrada y enum de códigos | S8 | inline | hecho |
 | T7 | Documentación | S7, S8 | inline | hecho |
+| T8 | Mensajes de error sin detalle interno (frase fija + detalle al log) | S6 | inline | hecho |
 
 ## Log
 
@@ -43,4 +44,8 @@ Rama `feat/backend-api`. Runner: `go -C apps/api test ./...`. Verificación func
 - **L7** — Hallazgo (2026-12-03). `packages/contracts/scripts/check-api.ts` comprobaba el 405 con un `POST /api/v1/products`; con el endpoint ya existente eso habría creado un producto en la API viva. La comprobación pasa a `PUT` y se añaden dos sondas que no tocan el store (415 sin cuerpo JSON y 400 con `{}`), más una validación local de `newProductSchema`.
 
 - **L8** — Commits (2026-12-03). `4072611` (`feat(catalog): describe the product creation body`: T1, T2, T6) y `c5a5606` (`feat(api): serve POST for products and categories`: T3, T4, T5, T7).
+
+- **L9** — Corrección (user, verbatim, 2026-12-03): «Ok he probado los POST y tengo varias cosas que corregir y preguntarte. La primera hay un error en los mensajes, te hace falta un espacio antes de los "\n" para los saltos de linea, ahora se ven dentro del mensaje, aparte proporcionas mucha informacion irrelevante dentro del mensaje como los campos faltantes y los patrones de validacion de los datos, eso puede dar problemas de seguridad porque estamos dando informacion de como esta construida la api por debajo.»
+
+- **L10** — Mensajes (2026-12-03, T8). El error crudo del validador de schema (varias líneas, campos faltantes, patrones, propiedades no permitidas) deja de viajar al cliente: `rejectBody` responde `400 invalid_body` con una frase fija por recurso y registra el detalle con `s.log.Warn`. Los motivos del store pasan a nombrar solo el valor: `category %q does not exist` y `%s %q is not a declared value` (la misma redacción que ya usaba el filtro de query, así que el vocabulario queda unificado). Un fallo de forma en el store — inalcanzable desde HTTP, que ya validó el cuerpo — responde también una frase genérica en vez del volcado del schema. `TestRejectedBodyKeepsTheRulesOutOfTheMessage` fija las dos mitades: el cuerpo no contiene `specs`, `model`, `image`, `required`, `pattern` ni `additional`, y el log sí contiene el detalle.
 

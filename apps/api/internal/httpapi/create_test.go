@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -86,11 +87,15 @@ func TestCreateProductRejectsAClientStampedDate(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if envelope := decodeBody[errorEnvelope](t, rec); envelope.Error.Code != codeInvalidBody {
+	envelope := decodeBody[errorEnvelope](t, rec)
+	if envelope.Error.Code != codeInvalidBody {
 		t.Fatalf("expected code %s, got %+v", codeInvalidBody, envelope.Error)
 	}
-	if !strings.Contains(rec.Body.String(), "createdAt") {
-		t.Fatalf("expected the message to name createdAt, got %s", rec.Body.String())
+	if envelope.Error.Message != "the body does not match the product contract" {
+		t.Fatalf("unexpected message %q", envelope.Error.Message)
+	}
+	if strings.Contains(rec.Body.String(), "createdAt") {
+		t.Fatalf("the message must not name the field it rejected: %s", rec.Body.String())
 	}
 	if st.lastProduct.Slug != "" {
 		t.Fatal("a rejected body must not reach the store")
@@ -149,6 +154,42 @@ func TestCreateProductRejectsMalformedBodies(t *testing.T) {
 	}
 }
 
+// TestRejectedBodyKeepsTheRulesOutOfTheMessage pins both halves of one decision:
+// the client gets a fixed sentence and the operator gets the detail in the log.
+// The schema error names the missing fields, the patterns and the properties it
+// does not allow, which is a map of the validation and must never cross the wire.
+func TestRejectedBodyKeepsTheRulesOutOfTheMessage(t *testing.T) {
+	var logs bytes.Buffer
+	st := seededStore()
+	h := New(st, Config{
+		Logger:         slog.New(slog.NewTextHandler(&logs, nil)),
+		AllowedOrigins: []string{testOrigin},
+	})
+
+	// Missing model, specs and image.
+	body := `{"slug": "monitor-27", "category": "monitores", "price": {"amount": 1, "currency": "USD"}}`
+	rec := doBody(t, h, http.MethodPost, "/api/v1/products", "application/json", body)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	envelope := decodeBody[errorEnvelope](t, rec)
+	if envelope.Error.Message != "the body does not match the product contract" {
+		t.Fatalf("unexpected message %q", envelope.Error.Message)
+	}
+	for _, leak := range []string{"specs", "model", "image", "required", "pattern", "additional"} {
+		if strings.Contains(rec.Body.String(), leak) {
+			t.Fatalf("the message leaked %q: %s", leak, rec.Body.String())
+		}
+	}
+	if !strings.Contains(logs.String(), "specs") {
+		t.Fatalf("the schema detail must reach the log, got %q", logs.String())
+	}
+	if st.lastProduct.Slug != "" {
+		t.Fatal("a rejected body must not reach the store")
+	}
+}
+
 func TestCreateProductRejectsAnOversizedBody(t *testing.T) {
 	body := `{"slug": "` + strings.Repeat("a", maxBodyBytes) + `"}`
 	rec := doBody(t, newTestHandler(seededStore()), http.MethodPost, "/api/v1/products", "application/json", body)
@@ -180,7 +221,7 @@ func TestCreateProductMapsStoreOutcomes(t *testing.T) {
 		},
 		{
 			name:        "unknown category",
-			storeErr:    store.InvalidError{Reason: `category "impresoras" is not declared in categories`},
+			storeErr:    store.InvalidError{Reason: `category "impresoras" does not exist`},
 			wantStatus:  http.StatusBadRequest,
 			wantCode:    codeInvalidBody,
 			wantMessage: "impresoras",

@@ -137,17 +137,17 @@ func TestCreateProductRejectsCatalogueViolations(t *testing.T) {
 		{
 			name:   "unknown category",
 			change: func(p *catalog.Product) { p.Category = "impresoras" },
-			want:   `category "impresoras" is not declared`,
+			want:   `category "impresoras" does not exist`,
 		},
 		{
 			name:   "undeclared brand",
 			change: func(p *catalog.Product) { p.Tags = &catalog.Tags{Brand: "lenovo"} },
-			want:   `brand "lenovo" is not declared`,
+			want:   `brand "lenovo" is not a declared value`,
 		},
 		{
 			name:   "invalid shape",
 			change: func(p *catalog.Product) { p.Specs = nil },
-			want:   "specs",
+			want:   "the product does not match the catalogue contract",
 		},
 	}
 

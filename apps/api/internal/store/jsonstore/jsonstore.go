@@ -314,7 +314,9 @@ func (s *Store) CreateProduct(_ context.Context, product catalog.Product) (catal
 	defer s.mu.Unlock()
 
 	if err := product.Validate(); err != nil {
-		return catalog.Product{}, store.InvalidError{Reason: err.Error()}
+		// Unreachable from the HTTP path, which validates the body against the
+		// same rules first; the schema detail stays out of the client's message.
+		return catalog.Product{}, store.InvalidError{Reason: "the product does not match the catalogue contract"}
 	}
 	if _, exists := s.productIndex[product.Slug]; exists {
 		return catalog.Product{}, store.ConflictError{Reason: fmt.Sprintf("slug %q already exists", product.Slug)}
@@ -342,7 +344,7 @@ func (s *Store) CreateCategory(_ context.Context, category catalog.Category) (ca
 	defer s.mu.Unlock()
 
 	if err := category.Validate(); err != nil {
-		return catalog.Category{}, store.InvalidError{Reason: err.Error()}
+		return catalog.Category{}, store.InvalidError{Reason: "the category does not match the catalogue contract"}
 	}
 	if _, exists := s.categoryIndex[category.Slug]; exists {
 		return catalog.Category{}, store.ConflictError{Reason: fmt.Sprintf("slug %q already exists", category.Slug)}
