@@ -2,7 +2,7 @@
 //
 // The HTTP layer only ever talks to this interface. Today an adapter reads JSON
 // files from disk; the day the catalogue moves to Supabase or a CMS, a second
-// adapter implements the same four methods and cmd/api picks it — handlers,
+// adapter implements the same methods and cmd/api picks it — handlers,
 // envelopes, contracts and the front-end stay untouched.
 //
 // Every method takes a context.Context and returns an error because a remote
@@ -13,6 +13,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"pclaptop/api/internal/catalog"
 )
@@ -23,9 +24,32 @@ var ErrNotFound = errors.New("not found")
 
 // ProductFilter narrows a product list. The zero value means "every product",
 // so new filters can be added later without changing existing callers.
+//
+// Semantics: every populated field must match (AND), and a slice accepts any of
+// its values (OR). An empty slice or a nil pointer is not a constraint.
 type ProductFilter struct {
 	// Category limits the list to one category slug. Empty means all of them.
 	Category string
+
+	// Tag facets. A product matches when its value is one of the selected ones;
+	// a product without the facet never matches a populated filter.
+	Brands    []string
+	CPUs      []string
+	GPUSeries []string
+	RAM       []string
+	Storage   []string // matches when any of the product's disks is selected
+
+	// Offer matches the editorial flag; nil means either value.
+	Offer *bool
+
+	// CreatedAfter and CreatedBefore bound the creation date. The HTTP layer
+	// computes them from the "new" filter so the adapter needs no clock.
+	CreatedAfter  *time.Time
+	CreatedBefore *time.Time
+
+	// PriceMin and PriceMax bound price.amount in major units.
+	PriceMin *float64
+	PriceMax *float64
 }
 
 // Store is the catalogue source of truth as seen by the application.

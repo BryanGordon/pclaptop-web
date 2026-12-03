@@ -80,6 +80,9 @@ func compile(name string, raw []byte) (*jsonschema.Schema, error) {
 		return nil, fmt.Errorf("parsing %s: %w", name, err)
 	}
 	compiler := jsonschema.NewCompiler()
+	// Formats are assertions here: a date that does not parse is a data bug,
+	// and the contract already promises `date-time` to the client.
+	compiler.AssertFormat()
 	if err := compiler.AddResource(name, doc); err != nil {
 		return nil, fmt.Errorf("registering %s: %w", name, err)
 	}

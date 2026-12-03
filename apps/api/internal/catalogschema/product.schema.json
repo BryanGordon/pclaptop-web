@@ -73,6 +73,19 @@
         },
         "image": {
           "$ref": "#/$defs/Image"
+        },
+        "tags": {
+          "$ref": "#/$defs/Tags"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "onOffer": {
+          "type": "boolean"
+        },
+        "offerPrice": {
+          "$ref": "#/$defs/Price"
         }
       },
       "additionalProperties": false,
@@ -83,8 +96,39 @@
         "category",
         "price",
         "specs",
-        "image"
+        "image",
+        "createdAt"
       ]
+    },
+    "Tags": {
+      "properties": {
+        "brand": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "cpu": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "gpuSeries": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "ram": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "storage": {
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "type": "array",
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
     }
   }
 }

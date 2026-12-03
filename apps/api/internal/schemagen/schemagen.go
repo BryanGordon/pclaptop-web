@@ -31,6 +31,9 @@ func Generate() (map[string][]byte, error) {
 	if err := requireNonEmptySpecs(product); err != nil {
 		return nil, fmt.Errorf("product schema: %w", err)
 	}
+	if err := requireStorageRules(product); err != nil {
+		return nil, fmt.Errorf("product schema: %w", err)
+	}
 
 	category, err := document(&catalog.Category{})
 	if err != nil {
@@ -88,5 +91,24 @@ func requireNonEmptySpecs(schema *jsonschema.Schema) error {
 		return fmt.Errorf("no specs property on the generated Product")
 	}
 	specs.Items = &jsonschema.Schema{Type: "string", Pattern: `\S`}
+	return nil
+}
+
+// requireStorageRules applies the same idea to the storage tags: every entry is
+// a non-blank code and the list cannot be empty when the field is present. A
+// product with `storage: []` would be indistinguishable from one without the
+// facet, which would make the filter silently skip it.
+func requireStorageRules(schema *jsonschema.Schema) error {
+	tags, ok := schema.Definitions["Tags"]
+	if !ok || tags.Properties == nil {
+		return fmt.Errorf("no Tags definition in the generated schema")
+	}
+	storage, ok := tags.Properties.Get("storage")
+	if !ok || storage == nil {
+		return fmt.Errorf("no storage property on the generated Tags")
+	}
+	storage.Items = &jsonschema.Schema{Type: "string", Pattern: `\S`}
+	minItems := uint64(1)
+	storage.MinItems = &minItems
 	return nil
 }

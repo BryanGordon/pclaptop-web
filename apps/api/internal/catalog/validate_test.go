@@ -3,16 +3,18 @@ package catalog
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func validProduct() Product {
 	return Product{
-		Slug:     "asus-tuf-a15",
-		Model:    "Asus TUF A15",
-		Category: "equipos",
-		Price:    Price{Amount: 1450, Currency: "USD"},
-		Specs:    []string{"AMD Ryzen 7 7435HS", "8GB RAM"},
-		Image:    Image{URL: "/media/pcs/tuf.webp", Alt: "Laptop Asus TUF A15"},
+		Slug:      "asus-tuf-a15",
+		Model:     "Asus TUF A15",
+		Category:  "equipos",
+		Price:     Price{Amount: 1450, Currency: "USD"},
+		Specs:     []string{"AMD Ryzen 7 7435HS", "8GB RAM"},
+		Image:     Image{URL: "/media/pcs/tuf.webp", Alt: "Laptop Asus TUF A15"},
+		CreatedAt: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
 	}
 }
 
@@ -44,6 +46,13 @@ func TestProductValidate(t *testing.T) {
 		{name: "missing image url", mutate: func(p *Product) { p.Image.URL = "" }, wantSub: "/image/url"},
 		{name: "missing image alt", mutate: func(p *Product) { p.Image.Alt = "" }, wantSub: "/image/alt"},
 		{name: "negative image width", mutate: func(p *Product) { p.Image.Width = -10 }, wantSub: "/image/width"},
+		{name: "missing createdAt", mutate: func(p *Product) { p.CreatedAt = time.Time{} }, wantSub: "createdAt"},
+		{name: "valid with tags", mutate: func(p *Product) {
+			p.Tags = &Tags{Brand: "asus", CPU: "amd", GPUSeries: "30", RAM: "8", Storage: []string{"512gb"}}
+		}},
+		{name: "tag with capitals", mutate: func(p *Product) { p.Tags = &Tags{Brand: "Asus"} }, wantSub: "tags/brand"},
+		{name: "blank storage entry", mutate: func(p *Product) { p.Tags = &Tags{Storage: []string{" "}} }, wantSub: "tags/storage/0"},
+		{name: "empty storage list", mutate: func(p *Product) { p.Tags = &Tags{Storage: []string{}} }, wantSub: "tags/storage"},
 	}
 
 	for _, tt := range tests {
@@ -128,9 +137,13 @@ func TestValidateCategoriesReportsPosition(t *testing.T) {
 
 func TestValidateProductsChecksCatalogueConsistency(t *testing.T) {
 	categories := []Category{validCategory()}
+	vocabulary := FilterVocabulary{
+		Brand:   []string{"asus", "hp"},
+		Storage: []string{"512gb", "1tb"},
+	}
 
 	t.Run("accepts a product whose category exists", func(t *testing.T) {
-		if err := ValidateProducts([]Product{validProduct()}, categories); err != nil {
+		if err := ValidateProducts([]Product{validProduct()}, categories, vocabulary); err != nil {
 			t.Fatalf("expected valid, got %v", err)
 		}
 	})
@@ -138,7 +151,7 @@ func TestValidateProductsChecksCatalogueConsistency(t *testing.T) {
 	t.Run("rejects an unknown category", func(t *testing.T) {
 		p := validProduct()
 		p.Category = "monitores"
-		err := ValidateProducts([]Product{p}, categories)
+		err := ValidateProducts([]Product{p}, categories, vocabulary)
 		if err == nil {
 			t.Fatal("expected an error, got nil")
 		}
@@ -151,7 +164,7 @@ func TestValidateProductsChecksCatalogueConsistency(t *testing.T) {
 		a := validProduct()
 		b := validProduct()
 		b.Model = "Otro modelo"
-		err := ValidateProducts([]Product{a, b}, categories)
+		err := ValidateProducts([]Product{a, b}, categories, vocabulary)
 		if err == nil {
 			t.Fatal("expected a duplicate error, got nil")
 		}
@@ -163,12 +176,52 @@ func TestValidateProductsChecksCatalogueConsistency(t *testing.T) {
 	t.Run("reports the position of an invalid product", func(t *testing.T) {
 		bad := validProduct()
 		bad.Slug = "Bad Slug"
-		err := ValidateProducts([]Product{validProduct(), bad}, categories)
+		err := ValidateProducts([]Product{validProduct(), bad}, categories, vocabulary)
 		if err == nil {
 			t.Fatal("expected an error, got nil")
 		}
 		if !strings.Contains(err.Error(), "products[1]") {
 			t.Fatalf("expected the error to point at products[1], got %q", err.Error())
+		}
+	})
+
+	t.Run("accepts a declared tag", func(t *testing.T) {
+		p := validProduct()
+		p.Tags = &Tags{Brand: "asus", Storage: []string{"512gb", "1tb"}}
+		if err := ValidateProducts([]Product{p}, categories, vocabulary); err != nil {
+			t.Fatalf("expected valid, got %v", err)
+		}
+	})
+
+	t.Run("rejects an undeclared brand", func(t *testing.T) {
+		p := validProduct()
+		p.Tags = &Tags{Brand: "lenovo"}
+		err := ValidateProducts([]Product{p}, categories, vocabulary)
+		if err == nil {
+			t.Fatal("expected an error, got nil")
+		}
+		if !strings.Contains(err.Error(), `brand "lenovo" is not declared`) {
+			t.Fatalf("unexpected error: %q", err.Error())
+		}
+	})
+
+	t.Run("rejects an undeclared storage value", func(t *testing.T) {
+		p := validProduct()
+		p.Tags = &Tags{Storage: []string{"512gb", "256gb"}}
+		err := ValidateProducts([]Product{p}, categories, vocabulary)
+		if err == nil {
+			t.Fatal("expected an error, got nil")
+		}
+		if !strings.Contains(err.Error(), `storage "256gb" is not declared`) {
+			t.Fatalf("unexpected error: %q", err.Error())
+		}
+	})
+
+	t.Run("an undeclared facet does not constrain", func(t *testing.T) {
+		p := validProduct()
+		p.Tags = &Tags{CPU: "qualcomm"}
+		if err := ValidateProducts([]Product{p}, categories, FilterVocabulary{}); err != nil {
+			t.Fatalf("expected an empty vocabulary to accept any value, got %v", err)
 		}
 	})
 }

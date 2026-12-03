@@ -13,7 +13,9 @@ const validProduct = `{
   "category": "equipos",
   "price": {"amount": 1450, "currency": "USD"},
   "specs": ["AMD Ryzen 7 7435HS", "8GB RAM"],
-  "image": {"url": "/media/pcs/tuf.webp", "alt": "Laptop Asus TUF A15"}
+  "image": {"url": "/media/pcs/tuf.webp", "alt": "Laptop Asus TUF A15"},
+  "tags": {"brand": "asus", "cpu": "amd", "gpuSeries": "30", "ram": "8", "storage": ["512gb"]},
+  "createdAt": "2026-12-01T00:00:00Z"
 }`
 
 const validCategory = `{
@@ -100,6 +102,41 @@ func TestValidateProduct(t *testing.T) {
 			name: "unknown field",
 			doc:  strings.Replace(validProduct, `"slug": "asus-tuf-a15"`, `"slug": "asus-tuf-a15", "featured": true`, 1),
 			want: "featured",
+		},
+		{
+			name: "missing createdAt",
+			doc: strings.Replace(validProduct, `,
+  "createdAt": "2026-12-01T00:00:00Z"`, ``, 1),
+			want: "createdAt",
+		},
+		{
+			name: "createdAt is not a date",
+			doc:  strings.Replace(validProduct, `"2026-12-01T00:00:00Z"`, `"ayer"`, 1),
+			want: "createdAt",
+		},
+		{
+			name: "tag with capitals",
+			doc:  strings.Replace(validProduct, `"brand": "asus"`, `"brand": "Asus"`, 1),
+			want: "tags/brand",
+		},
+		{
+			name: "blank storage entry",
+			doc:  strings.Replace(validProduct, `"512gb"`, `" "`, 1),
+			want: "tags/storage/0",
+		},
+		{
+			name: "empty storage list",
+			doc:  strings.Replace(validProduct, `"storage": ["512gb"]`, `"storage": []`, 1),
+			want: "tags/storage",
+		},
+		{
+			name: "unknown tag facet",
+			doc:  strings.Replace(validProduct, `"brand": "asus"`, `"brand": "asus", "color": "red"`, 1),
+			want: "color",
+		},
+		{
+			name: "offer without price is allowed",
+			doc:  strings.Replace(validProduct, `"createdAt"`, `"onOffer": true, "createdAt"`, 1),
 		},
 	}
 

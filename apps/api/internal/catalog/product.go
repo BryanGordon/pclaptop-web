@@ -13,6 +13,7 @@ package catalog
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"pclaptop/api/internal/catalogschema"
 )
@@ -36,6 +37,19 @@ type Price struct {
 	Currency string  `json:"currency" jsonschema:"required,pattern=^[A-Z]{3}$"`
 }
 
+// Tags are the codes the API filters by. The storefront never renders them:
+// they exist so a client can narrow a list without parsing the free text of
+// Specs. Values are slug-like codes declared in the catalogue vocabulary
+// (filters.json), so a new brand or a new GPU series is a data edit, not a code
+// change.
+type Tags struct {
+	Brand     string   `json:"brand,omitempty" jsonschema:"pattern=^[a-z0-9]+(?:-[a-z0-9]+)*$"`
+	CPU       string   `json:"cpu,omitempty" jsonschema:"pattern=^[a-z0-9]+(?:-[a-z0-9]+)*$"`
+	GPUSeries string   `json:"gpuSeries,omitempty" jsonschema:"pattern=^[a-z0-9]+(?:-[a-z0-9]+)*$"`
+	RAM       string   `json:"ram,omitempty" jsonschema:"pattern=^[a-z0-9]+(?:-[a-z0-9]+)*$"`
+	Storage   []string `json:"storage,omitempty"`
+}
+
 // Product is one sellable item: a laptop, a monitor, a part. Category holds the
 // slug of the category it belongs to, not a copy of it.
 type Product struct {
@@ -45,13 +59,33 @@ type Product struct {
 	Price    Price    `json:"price" jsonschema:"required"`
 	Specs    []string `json:"specs" jsonschema:"required,minItems=1"`
 	Image    Image    `json:"image" jsonschema:"required"`
+	// Tags narrow the catalogue; nil means the product has none of the facets.
+	Tags *Tags `json:"tags,omitempty"`
+	// CreatedAt feeds the "new" filter, which looks at the last 30 days.
+	CreatedAt time.Time `json:"createdAt" jsonschema:"required"`
+	// OnOffer and OfferPrice are the editorial offer of the moment. The filter
+	// only reads OnOffer; OfferPrice is the price the storefront shows.
+	OnOffer    bool   `json:"onOffer,omitempty"`
+	OfferPrice *Price `json:"offerPrice,omitempty"`
 }
 
 // Validate reports the first rule the product breaks. It delegates to the
 // generated JSON Schema so the server, the contract and any future write path
 // enforce exactly the same rules; the error names the offending field as a JSON
 // Pointer (for example `/price/currency`).
+//
+// Two rules are checked before the schema because a struct round-trip cannot
+// express them: a zero `createdAt` and an explicitly empty `storage` list are
+// both omitted when the struct is marshalled, so the schema would see a valid
+// document. In JSON they are a missing required field and an empty array, which
+// the schema does reject when the document arrives as bytes.
 func (p Product) Validate() error {
+	if p.CreatedAt.IsZero() {
+		return fmt.Errorf("createdAt: must be a date")
+	}
+	if p.Tags != nil && p.Tags.Storage != nil && len(p.Tags.Storage) == 0 {
+		return fmt.Errorf("tags/storage: must not be empty")
+	}
 	doc, err := json.Marshal(p)
 	if err != nil {
 		return fmt.Errorf("encoding product: %w", err)
