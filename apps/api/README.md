@@ -49,7 +49,8 @@ internal/catalog/*.go ──(cmd/gen-schema)──▶ internal/catalogschema/*.s
   validate it against the embedded schema, so the server and the contract cannot
   drift apart.
 - Only the rules a schema cannot express stay in Go (`internal/catalog/validate.go`):
-  unique slugs and every product pointing at a declared category.
+  unique slugs, every product pointing at a declared category and every tag value
+  declared in the filter vocabulary.
 - `schemagen` and `invopop/jsonschema` are imported by `cmd/gen-schema` only, so
   reflection never reaches the API binary.
 
@@ -72,19 +73,40 @@ survive a test run.
 | Method | Path | Answer |
 | --- | --- | --- |
 | `GET` | `/healthz` | `{ "status": "ok" }` |
-| `GET` | `/api/v1/products?category=<slug>` | `{ "data": [Product], "meta": { "count": n } }` |
+| `GET` | `/api/v1/products` (filters below) | `{ "data": [Product], "meta": { "count": n } }` |
 | `GET` | `/api/v1/products/{slug}` | `{ "data": Product }` |
 | `GET` | `/api/v1/categories` | `{ "data": [Category], "meta": { "count": n } }` |
 | `GET` | `/api/v1/categories/{slug}` | `{ "data": Category }` |
 
 The query string is part of the contract, not decoration. `/api/v1/products`
-accepts exactly one parameter, `category`, once, with a slug value: a typo
-(`?categroy=…`) answers `400 invalid_query` instead of a `200` carrying the
-whole catalogue. A well-formed slug that matches nothing is still a `200` with
-`"count": 0`, because that is a valid filter with no results, not an error.
-`/api/v1/categories` accepts no parameters at all; `/healthz` ignores its query
-string so probes can add cache-busters. A trailing `?` with nothing after it is
-the same URL as no query (RFC 3986), and clients disagree on whether they keep
+accepts only these parameters, each at most once except the tag facets, which can
+repeat:
+
+| Parameter | Value | Meaning |
+| --- | --- | --- |
+| `category` | slug | one category |
+| `brand` | slug | tag facet |
+| `cpu` | slug | tag facet |
+| `gpuSeries` | slug | tag facet |
+| `ram` | slug | tag facet |
+| `storage` | slug | tag facet; a product matches when any of its disks is selected |
+| `priceMin`, `priceMax` | number ≥ 0 | bounds on `price.amount` |
+| `offer` | `true`/`false` | the editorial offer flag |
+| `new` | `true`/`false` | created in the last 30 days |
+
+Different parameters are ANDed and repeated values of the same facet are ORed, so
+`?brand=asus&brand=hp&ram=16` means "Asus or HP, with 16 GB". The price range
+always compares `price.amount`, never `offerPrice`, because the client filters by
+the price it shows as the reference price.
+
+A typo (`?categroy=…`), an empty value, a repeated single-value parameter, a value
+the catalogue vocabulary does not declare, a non-slug tag, a non-numeric or
+negative price, or `priceMin > priceMax` answers `400 invalid_query` instead of a
+`200` carrying the whole catalogue. A declared value that matches nothing is still
+a `200` with `"count": 0`, because that is a valid filter with no results, not an
+error. `/api/v1/categories` accepts no parameters at all; `/healthz` ignores its
+query string so probes can add cache-busters. A trailing `?` with nothing after it
+is the same URL as no query (RFC 3986), and clients disagree on whether they keep
 it, so it answers normally instead of failing.
 
 Every failure uses the same envelope: `{ "error": { "code", "message" } }`, with
@@ -94,12 +116,13 @@ routes and wrong methods answer JSON too — nothing falls back to plain text.
 ## Data files
 
 `PCL_API_DATA_DIR` (default `./data`, relative to the process directory).
-Two optional files: `categories.json` and `products.json`.
+Three optional files: `categories.json`, `products.json` and `filters.json`.
 
 | File | Shape |
 | --- | --- |
 | `categories.json` | `[{ "slug", "label", "description"?, "sortOrder"? }]` |
-| `products.json` | `[{ "slug", "model", "category", "price", "specs", "image" }]` |
+| `products.json` | `[{ "slug", "model", "category", "price", "specs", "image", "tags"?, "createdAt", "onOffer"?, "offerPrice"? }]` |
+| `filters.json` | `{ "brand"?: [slug], "cpu"?: [slug], "gpuSeries"?: [slug], "ram"?: [slug], "storage"?: [slug] }` |
 
 ```json
 {
@@ -108,7 +131,11 @@ Two optional files: `categories.json` and `products.json`.
   "category": "equipos",
   "price": { "amount": 0, "currency": "USD" },
   "specs": ["first spec"],
-  "image": { "url": "/media/example.webp", "alt": "Example", "width": 800, "height": 600 }
+  "image": { "url": "/media/example.webp", "alt": "Example", "width": 800, "height": 600 },
+  "tags": { "brand": "asus", "cpu": "amd", "gpuSeries": "50", "ram": "16", "storage": ["1tb"] },
+  "createdAt": "2026-12-01T00:00:00Z",
+  "onOffer": true,
+  "offerPrice": { "amount": 0, "currency": "USD" }
 }
 ```
 
@@ -126,10 +153,40 @@ loading catalogue: products.json: products[0] (lg): at '/price/currency': 'usd' 
   expressed in major units (`1450` means `1450 USD`).
 - `specs` has at least one non-blank entry; `image.url` and `image.alt` are
   required and non-blank; `width`/`height` are optional.
+- `createdAt` is a required RFC 3339 timestamp; `onOffer` and `offerPrice` are
+  optional, and the offer filter only reads the flag.
+- `tags` is optional and never rendered by the storefront: it exists so a client
+  can filter without parsing `specs`. Every tag value is a slug declared in
+  `filters.json`, and `tags.storage` has at least one entry when present.
 - Unknown fields are rejected, so a typo surfaces immediately.
 
 A missing file or directory logs a warning and serves an empty collection: the
 API runs before any catalogue exists.
+
+### The filter vocabulary
+
+`filters.json` is the list of values each tag facet accepts. It lives in data, not
+in code, because the user creates the tags in the CMS: a new brand or a new GPU
+series is an edit to this file, never a deploy. The only part in code is the set of
+facets themselves (`brand`, `cpu`, `gpuSeries`, `ram`, `storage`).
+
+The JSON Schema checks the shape of a tag (a lowercase slug) and the loader checks
+membership, exactly like a product pointing at a declared category. When the file
+is absent the vocabulary is empty and tag values are only shape-checked, so a
+fresh clone still serves; when a facet is absent it does not constrain anything.
+
+```json
+{
+  "brand": ["asus", "hp", "lenovo"],
+  "cpu": ["intel", "amd"],
+  "gpuSeries": ["20", "30", "40", "50"],
+  "ram": ["8", "16", "32", "64"],
+  "storage": ["256gb", "512gb", "1tb", "over-1tb"]
+}
+```
+
+`storage` uses `over-1tb` for anything above 1 TB, so `2TB` is `over-1tb` and not
+`1tb`.
 
 ## Commands (from the repository root)
 
@@ -155,4 +212,6 @@ pnpm contracts:check   # validates the running API against the zod schemas
 - No catalogue data is committed; the files are created when the real content
   arrives.
 - The front-end does not call the API yet.
+- No sorting: the list keeps the store order. `sort`/`order` parameters are a
+  later phase.
 - No authentication, pagination or write endpoints.

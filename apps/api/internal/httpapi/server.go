@@ -7,6 +7,7 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"pclaptop/api/internal/store"
 )
@@ -20,12 +21,16 @@ type Config struct {
 	// AllowedOrigins lists the browser origins allowed to call the API. Use "*"
 	// only while developing.
 	AllowedOrigins []string
+
+	// Now is the clock the "new" filter reads. Nil means time.Now.
+	Now func() time.Time
 }
 
 // Server holds the dependencies the handlers need.
 type Server struct {
 	store store.Store
 	log   *slog.Logger
+	now   func() time.Time
 }
 
 // New builds the router and the middleware stack.
@@ -38,7 +43,11 @@ func New(st store.Store, cfg Config) http.Handler {
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &Server{store: st, log: log}
+	now := cfg.Now
+	if now == nil {
+		now = time.Now
+	}
+	s := &Server{store: st, log: log, now: now}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", s.health)

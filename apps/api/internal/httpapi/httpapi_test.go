@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"pclaptop/api/internal/catalog"
 	"pclaptop/api/internal/store"
@@ -22,11 +23,13 @@ const testOrigin = "http://localhost:4321"
 type fakeStore struct {
 	products   []catalog.Product
 	categories []catalog.Category
+	vocabulary catalog.FilterVocabulary
 
-	listErr    error
-	getErr     error
-	panicNow   bool
-	lastFilter store.ProductFilter
+	listErr       error
+	getErr        error
+	vocabularyErr error
+	panicNow      bool
+	lastFilter    store.ProductFilter
 }
 
 func (f *fakeStore) ListProducts(_ context.Context, filter store.ProductFilter) ([]catalog.Product, error) {
@@ -87,6 +90,13 @@ func (f *fakeStore) GetCategory(_ context.Context, slug string) (catalog.Categor
 		}
 	}
 	return catalog.Category{}, store.ErrNotFound
+}
+
+func (f *fakeStore) Vocabulary(_ context.Context) (catalog.FilterVocabulary, error) {
+	if f.vocabularyErr != nil {
+		return catalog.FilterVocabulary{}, f.vocabularyErr
+	}
+	return f.vocabulary, nil
 }
 
 func seededStore() *fakeStore {
@@ -432,6 +442,115 @@ func TestQueryTreatsAnEmptyQueryAsNoQuery(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: expected 200, got %d", target, rec.Code)
 		}
+	}
+}
+
+// TestQueryForwardsEveryFilterToTheStore pins the translation from the URL to
+// the port: the transport validates and hands the store a typed filter.
+func TestQueryForwardsEveryFilterToTheStore(t *testing.T) {
+	st := seededStore()
+	target := "/api/v1/products?category=equipos&brand=asus&brand=hp&cpu=intel" +
+		"&gpuSeries=50&ram=16&storage=1tb&priceMin=500&priceMax=2000&offer=true&new=false"
+	rec := do(t, newTestHandler(st), http.MethodGet, target, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	f := st.lastFilter
+	if f.Category != "equipos" {
+		t.Fatalf("category not forwarded: %+v", f)
+	}
+	if len(f.Brands) != 2 || f.Brands[0] != "asus" || f.Brands[1] != "hp" {
+		t.Fatalf("brands not forwarded: %+v", f.Brands)
+	}
+	if len(f.CPUs) != 1 || f.CPUs[0] != "intel" {
+		t.Fatalf("cpu not forwarded: %+v", f.CPUs)
+	}
+	if len(f.GPUSeries) != 1 || f.GPUSeries[0] != "50" {
+		t.Fatalf("gpuSeries not forwarded: %+v", f.GPUSeries)
+	}
+	if len(f.RAM) != 1 || f.RAM[0] != "16" {
+		t.Fatalf("ram not forwarded: %+v", f.RAM)
+	}
+	if len(f.Storage) != 1 || f.Storage[0] != "1tb" {
+		t.Fatalf("storage not forwarded: %+v", f.Storage)
+	}
+	if f.PriceMin == nil || *f.PriceMin != 500 || f.PriceMax == nil || *f.PriceMax != 2000 {
+		t.Fatalf("price range not forwarded: %+v", f)
+	}
+	if f.Offer == nil || !*f.Offer {
+		t.Fatalf("offer flag not forwarded: %+v", f.Offer)
+	}
+	if f.CreatedBefore == nil {
+		t.Fatalf("new=false must bound the creation date: %+v", f)
+	}
+	if f.CreatedAfter != nil {
+		t.Fatalf("new=false must not set the lower bound: %+v", f.CreatedAfter)
+	}
+}
+
+func TestQueryUsesTheClockForNewProducts(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	st := seededStore()
+	h := New(st, Config{
+		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+		AllowedOrigins: []string{testOrigin},
+		Now:            func() time.Time { return now },
+	})
+	rec := do(t, h, http.MethodGet, "/api/v1/products?new=true", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	want := now.Add(-newWindow)
+	if st.lastFilter.CreatedAfter == nil || !st.lastFilter.CreatedAfter.Equal(want) {
+		t.Fatalf("expected the cutoff %s, got %+v", want, st.lastFilter.CreatedAfter)
+	}
+}
+
+func TestQueryChecksTheCatalogueVocabulary(t *testing.T) {
+	t.Run("accepts a declared value", func(t *testing.T) {
+		st := seededStore()
+		st.vocabulary = catalog.FilterVocabulary{Brand: []string{"asus"}}
+		rec := do(t, newTestHandler(st), http.MethodGet, "/api/v1/products?brand=asus", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("rejects an undeclared value", func(t *testing.T) {
+		st := seededStore()
+		st.vocabulary = catalog.FilterVocabulary{Brand: []string{"asus"}}
+		rec := do(t, newTestHandler(st), http.MethodGet, "/api/v1/products?brand=lenovo", nil)
+		assertInvalidQuery(t, rec)
+		if !strings.Contains(rec.Body.String(), `brand \"lenovo\" is not a declared value`) {
+			t.Fatalf("unexpected message: %s", rec.Body.String())
+		}
+	})
+
+	t.Run("rejects an undeclared storage value", func(t *testing.T) {
+		st := seededStore()
+		st.vocabulary = catalog.FilterVocabulary{Storage: []string{"1tb"}}
+		rec := do(t, newTestHandler(st), http.MethodGet, "/api/v1/products?storage=2tb", nil)
+		assertInvalidQuery(t, rec)
+	})
+}
+
+func TestQueryRejectsInvalidFilterValues(t *testing.T) {
+	cases := map[string]string{
+		"tag value is not a slug":  "/api/v1/products?brand=Asus",
+		"ram with units":           "/api/v1/products?ram=16%20GB",
+		"price is not a number":    "/api/v1/products?priceMin=abc",
+		"negative price":           "/api/v1/products?priceMin=-1",
+		"range is inverted":        "/api/v1/products?priceMin=2000&priceMax=1000",
+		"offer is not a flag":      "/api/v1/products?offer=yes",
+		"new is not a flag":        "/api/v1/products?new=1",
+		"empty tag value":          "/api/v1/products?brand=",
+		"empty repeated tag value": "/api/v1/products?storage=1tb&storage=",
+	}
+	for name, target := range cases {
+		t.Run(name, func(t *testing.T) {
+			assertInvalidQuery(t, do(t, newTestHandler(seededStore()), http.MethodGet, target, nil))
+		})
 	}
 }
 

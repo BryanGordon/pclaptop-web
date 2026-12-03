@@ -62,4 +62,7 @@ type Store interface {
 	ListCategories(ctx context.Context) ([]catalog.Category, error)
 	// GetCategory returns one category by slug, or ErrNotFound.
 	GetCategory(ctx context.Context, slug string) (catalog.Category, error)
+	// Vocabulary returns the values the tag facets accept. It is catalogue
+	// metadata, so a remote source can own it exactly like the products.
+	Vocabulary(ctx context.Context) (catalog.FilterVocabulary, error)
 }

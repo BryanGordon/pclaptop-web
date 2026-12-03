@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"pclaptop/api/internal/catalog"
-	"pclaptop/api/internal/catalogschema"
 	"pclaptop/api/internal/store"
 )
 
@@ -19,20 +18,26 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// listProducts serves the catalogue, optionally narrowed with ?category=<slug>.
+// listProducts serves the catalogue, optionally narrowed with the query
+// filters: category, the tag facets, price range, offers and new arrivals.
 func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
 	if !allowGet(w, r) {
 		return
 	}
-	if !checkQuery(w, r, "category") {
+	filter, err := parseProductQuery(r.URL.Query(), s.now())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, codeInvalidQuery, err.Error())
 		return
 	}
-	category := r.URL.Query().Get("category")
-	if category != "" && !catalogschema.MatchesSlug(category) {
-		writeError(w, http.StatusBadRequest, codeInvalidQuery, fmt.Sprintf("category %q must be a slug", category))
+	vocabulary, err := s.store.Vocabulary(r.Context())
+	if err != nil {
+		s.internalError(w, r, err)
 		return
 	}
-	filter := store.ProductFilter{Category: category}
+	if err := rejectUndeclaredValues(filter, vocabulary); err != nil {
+		writeError(w, http.StatusBadRequest, codeInvalidQuery, err.Error())
+		return
+	}
 	products, err := s.store.ListProducts(r.Context(), filter)
 	if err != nil {
 		s.internalError(w, r, err)
