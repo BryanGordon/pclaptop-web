@@ -26,11 +26,6 @@ func ValidateCategories(categories []Category) error {
 // tag nobody declared would make a filter silently skip the product, so both are
 // rejected at load time instead of at request time.
 func ValidateProducts(products []Product, categories []Category, vocabulary FilterVocabulary) error {
-	known := make(map[string]struct{}, len(categories))
-	for _, c := range categories {
-		known[c.Slug] = struct{}{}
-	}
-
 	seen := make(map[string]struct{}, len(products))
 	for i, p := range products {
 		if err := p.Validate(); err != nil {
@@ -40,20 +35,32 @@ func ValidateProducts(products []Product, categories []Category, vocabulary Filt
 			return fmt.Errorf("products[%d] (%s): duplicate slug", i, p.Slug)
 		}
 		seen[p.Slug] = struct{}{}
-		if _, ok := known[p.Category]; !ok {
-			return fmt.Errorf("products[%d] (%s): category %q is not declared in categories", i, p.Slug, p.Category)
-		}
-		if err := validateTags(i, p, vocabulary); err != nil {
-			return err
+		if err := ValidateProductAgainst(p, categories, vocabulary); err != nil {
+			return fmt.Errorf("products[%d] (%s): %w", i, p.Slug, err)
 		}
 	}
 	return nil
 }
 
-// validateTags enforces the only rule the generated schema cannot express about
-// tags: the value must exist in the catalogue vocabulary. Shape (a slug) is the
-// schema's job, so this only runs once the document is structurally valid.
-func validateTags(index int, p Product, vocabulary FilterVocabulary) error {
+// ValidateProductAgainst checks the rules one product satisfies against the rest
+// of the catalogue, without caring about its position in a list: its category is
+// declared and every tag belongs to the vocabulary. The create path uses it, and
+// the loader adds slug uniqueness on top.
+//
+// The messages name the offending value directly because they reach the client
+// as an error body, not a file dump.
+func ValidateProductAgainst(p Product, categories []Category, vocabulary FilterVocabulary) error {
+	declared := false
+	for _, category := range categories {
+		if category.Slug == p.Category {
+			declared = true
+			break
+		}
+	}
+	if !declared {
+		return fmt.Errorf("category %q is not declared in categories", p.Category)
+	}
+
 	if p.Tags == nil {
 		return nil
 	}
@@ -71,13 +78,19 @@ func validateTags(index int, p Product, vocabulary FilterVocabulary) error {
 			continue
 		}
 		if !vocabulary.Declares(tag.facet, tag.value) {
-			return fmt.Errorf("products[%d] (%s): %s %q is not declared in the filter vocabulary", index, p.Slug, tag.facet, tag.value)
+			return undeclared(tag.facet, tag.value)
 		}
 	}
 	for _, value := range p.Tags.Storage {
 		if !vocabulary.Declares(FacetStorage, value) {
-			return fmt.Errorf("products[%d] (%s): %s %q is not declared in the filter vocabulary", index, p.Slug, FacetStorage, value)
+			return undeclared(FacetStorage, value)
 		}
 	}
 	return nil
+}
+
+// undeclared builds the one message both the loader and the create path use, so
+// a client sees the same wording whichever way the value arrived.
+func undeclared(facet, value string) error {
+	return fmt.Errorf("%s %q is not declared in the filter vocabulary", facet, value)
 }

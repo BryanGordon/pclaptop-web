@@ -11,8 +11,8 @@
  * script so both halves stay in step.
  *
  * `json-schema-to-zod` does not resolve `$ref` (its own README says so), so the
- * document is dereferenced first. That inlines `Price` and `Image` into the two
- * schemas; if a client ever needs one of them alone, it can use
+ * document is dereferenced first. That inlines `Price` and `Image` into every
+ * schema that uses them; if a client ever needs one of them alone, it can use
  * `productSchema.shape.price`.
  */
 import { readFile, writeFile } from 'node:fs/promises'
@@ -29,6 +29,12 @@ const outFile = join(here, '..', 'src', 'generated.ts')
 
 const schemas = [
   { name: 'product', type: 'Product', file: 'product.schema.json', doc: 'One sellable item, as the API serves it.' },
+  {
+    name: 'newProduct',
+    type: 'NewProduct',
+    file: 'product-input.schema.json',
+    doc: 'The body of POST /api/v1/products: the product without the fields the server stamps.',
+  },
   { name: 'category', type: 'Category', file: 'category.schema.json', doc: 'A group of products, with the text its landing page shows.' },
 ] as const
 

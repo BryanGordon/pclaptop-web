@@ -29,8 +29,22 @@ export function itemEnvelope<T extends z.ZodType>(item: T) {
   return z.object({ data: item })
 }
 
-/** Error codes the API may answer with. Clients switch on these, never on the text. */
-export const errorCodeSchema = z.enum(['not_found', 'method_not_allowed', 'internal'])
+/**
+ * Error codes the API may answer with. Clients switch on these, never on the
+ * text. The list mirrors the constants in apps/api/internal/httpapi/respond.go;
+ * a code the API can send that is missing here makes a valid error response fail
+ * the contract.
+ */
+export const errorCodeSchema = z.enum([
+  'invalid_query',
+  'invalid_body',
+  'not_found',
+  'method_not_allowed',
+  'conflict',
+  'payload_too_large',
+  'unsupported_media_type',
+  'internal',
+])
 
 export const errorEnvelopeSchema = z.object({
   error: z.object({

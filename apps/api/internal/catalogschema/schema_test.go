@@ -1,6 +1,9 @@
 package catalogschema
 
 import (
+	"encoding/json"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -233,11 +236,124 @@ func TestValidateCategory(t *testing.T) {
 
 func TestSchemasDeclareDraft2020_12(t *testing.T) {
 	for name, schema := range map[string][]byte{
-		"product":  ProductSchema(),
-		"category": CategorySchema(),
+		"product":       ProductSchema(),
+		"product-input": ProductInputSchema(),
+		"category":      CategorySchema(),
 	} {
 		if !strings.Contains(string(schema), `"https://json-schema.org/draft/2020-12/schema"`) {
 			t.Fatalf("%s schema does not declare Draft 2020-12", name)
 		}
 	}
+}
+
+// validNewProduct is the POST body: the entity document without the field the
+// server stamps.
+const validNewProduct = `{
+  "slug": "asus-tuf-a15",
+  "model": "Asus TUF A15",
+  "category": "equipos",
+  "price": {"amount": 1450, "currency": "USD"},
+  "specs": ["AMD Ryzen 7 7435HS", "8GB RAM"],
+  "image": {"url": "/media/pcs/tuf.webp", "alt": "Laptop Asus TUF A15"},
+  "tags": {"brand": "asus", "cpu": "amd", "gpuSeries": "30", "ram": "8", "storage": ["512gb"]}
+}`
+
+func TestValidateNewProduct(t *testing.T) {
+	tests := []struct {
+		name string
+		doc  string
+		want string // substring expected in the error; empty means valid
+	}{
+		{name: "valid", doc: validNewProduct},
+		{name: "without optional fields", doc: `{
+			"slug": "monitor-27",
+			"model": "Monitor 27",
+			"category": "monitores",
+			"price": {"amount": 220, "currency": "USD"},
+			"specs": ["27 pulgadas"],
+			"image": {"url": "/media/monitores/m.webp", "alt": "Monitor 27"}
+		}`},
+		{
+			name: "createdAt is not the client's to send",
+			doc:  strings.Replace(validNewProduct, `"category": "equipos",`, `"category": "equipos", "createdAt": "2026-12-01T00:00:00Z",`, 1),
+			want: "createdAt",
+		},
+		{
+			name: "missing slug",
+			doc:  strings.Replace(validNewProduct, `"slug": "asus-tuf-a15",`, ``, 1),
+			want: "slug",
+		},
+		{
+			name: "empty storage list",
+			doc:  strings.Replace(validNewProduct, `"storage": ["512gb"]`, `"storage": []`, 1),
+			want: "tags/storage",
+		},
+		{
+			name: "blank spec entry",
+			doc:  strings.Replace(validNewProduct, `"8GB RAM"`, `"  "`, 1),
+			want: "/specs/1",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateNewProduct([]byte(tt.doc))
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("expected valid, got: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("expected an error mentioning %q, got nil", tt.want)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("expected the error to mention %q, got %q", tt.want, err.Error())
+			}
+		})
+	}
+}
+
+// TestProductInputIsTheEntityMinusCreatedAt keeps the two documents in step:
+// the request body is the entity with only the server-stamped fields removed.
+// Adding a field to one struct and forgetting the other fails here instead of
+// letting the published contract drift.
+func TestProductInputIsTheEntityMinusCreatedAt(t *testing.T) {
+	entity := definitionProperties(t, ProductSchema(), "Product")
+	input := definitionProperties(t, ProductInputSchema(), "NewProduct")
+
+	if _, ok := input["createdAt"]; ok {
+		t.Fatal("the input schema must not accept createdAt")
+	}
+	delete(entity, "createdAt")
+
+	if !reflect.DeepEqual(entity, input) {
+		t.Fatalf("input fields differ from the entity:\n entity: %v\n input:  %v", sortedKeys(entity), sortedKeys(input))
+	}
+}
+
+func definitionProperties(t *testing.T, document []byte, definition string) map[string]json.RawMessage {
+	t.Helper()
+	var parsed struct {
+		Defs map[string]struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(document, &parsed); err != nil {
+		t.Fatalf("parsing the %s schema: %v", definition, err)
+	}
+	props, ok := parsed.Defs[definition]
+	if !ok {
+		t.Fatalf("no %s definition in its own schema", definition)
+	}
+	return props.Properties
+}
+
+func sortedKeys(m map[string]json.RawMessage) []string {
+	keys := make([]string, 0, len(m))
+	for key := range m {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }

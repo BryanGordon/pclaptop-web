@@ -17,11 +17,18 @@ func TestGeneratedSchemasAreUpToDate(t *testing.T) {
 	}
 
 	for name, committed := range map[string][]byte{
-		ProductFile:  catalogschema.ProductSchema(),
-		CategoryFile: catalogschema.CategorySchema(),
+		ProductFile:      catalogschema.ProductSchema(),
+		ProductInputFile: catalogschema.ProductInputSchema(),
+		CategoryFile:     catalogschema.CategorySchema(),
 	} {
 		if !bytes.Equal(files[name], committed) {
 			t.Fatalf("%s is stale: run pnpm gen from the repository root", name)
 		}
+	}
+
+	// A new document that nobody compares would drift without a failure, so the
+	// counts must agree too.
+	if len(files) != 3 {
+		t.Fatalf("Generate writes %d documents; add the new one to this guard", len(files))
 	}
 }

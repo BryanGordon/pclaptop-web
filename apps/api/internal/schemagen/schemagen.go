@@ -16,8 +16,9 @@ import (
 
 // File names of the generated documents, relative to internal/catalogschema.
 const (
-	ProductFile  = "product.schema.json"
-	CategoryFile = "category.schema.json"
+	ProductFile      = "product.schema.json"
+	ProductInputFile = "product-input.schema.json"
+	CategoryFile     = "category.schema.json"
 )
 
 // Generate returns the JSON Schema documents for the catalogue, keyed by file
@@ -28,11 +29,22 @@ func Generate() (map[string][]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("product schema: %w", err)
 	}
-	if err := requireNonEmptySpecs(product); err != nil {
+	if err := requireNonEmptySpecs(product, "Product"); err != nil {
 		return nil, fmt.Errorf("product schema: %w", err)
 	}
-	if err := requireStorageRules(product); err != nil {
+	if err := requireStorageRules(product, "Tags"); err != nil {
 		return nil, fmt.Errorf("product schema: %w", err)
+	}
+
+	input, err := document(&catalog.NewProduct{})
+	if err != nil {
+		return nil, fmt.Errorf("product input schema: %w", err)
+	}
+	if err := requireNonEmptySpecs(input, "NewProduct"); err != nil {
+		return nil, fmt.Errorf("product input schema: %w", err)
+	}
+	if err := requireStorageRules(input, "Tags"); err != nil {
+		return nil, fmt.Errorf("product input schema: %w", err)
 	}
 
 	category, err := document(&catalog.Category{})
@@ -44,14 +56,19 @@ func Generate() (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	inputJSON, err := marshal(input)
+	if err != nil {
+		return nil, err
+	}
 	categoryJSON, err := marshal(category)
 	if err != nil {
 		return nil, err
 	}
 
 	return map[string][]byte{
-		ProductFile:  productJSON,
-		CategoryFile: categoryJSON,
+		ProductFile:      productJSON,
+		ProductInputFile: inputJSON,
+		CategoryFile:     categoryJSON,
 	}, nil
 }
 
@@ -81,14 +98,14 @@ func marshal(schema *jsonschema.Schema) ([]byte, error) {
 // before the schema existed, and an empty bullet is a data bug, not a style
 // choice, so it has to survive the move to a generated schema. The pattern is
 // the same `\S` used for the other free-text fields: at least one non-space.
-func requireNonEmptySpecs(schema *jsonschema.Schema) error {
-	product, ok := schema.Definitions["Product"]
+func requireNonEmptySpecs(schema *jsonschema.Schema, definition string) error {
+	product, ok := schema.Definitions[definition]
 	if !ok || product.Properties == nil {
-		return fmt.Errorf("no Product definition in the generated schema")
+		return fmt.Errorf("no %s definition in the generated schema", definition)
 	}
 	specs, ok := product.Properties.Get("specs")
 	if !ok || specs == nil {
-		return fmt.Errorf("no specs property on the generated Product")
+		return fmt.Errorf("no specs property on the generated %s", definition)
 	}
 	specs.Items = &jsonschema.Schema{Type: "string", Pattern: `\S`}
 	return nil
@@ -98,14 +115,14 @@ func requireNonEmptySpecs(schema *jsonschema.Schema) error {
 // a non-blank code and the list cannot be empty when the field is present. A
 // product with `storage: []` would be indistinguishable from one without the
 // facet, which would make the filter silently skip it.
-func requireStorageRules(schema *jsonschema.Schema) error {
-	tags, ok := schema.Definitions["Tags"]
+func requireStorageRules(schema *jsonschema.Schema, definition string) error {
+	tags, ok := schema.Definitions[definition]
 	if !ok || tags.Properties == nil {
-		return fmt.Errorf("no Tags definition in the generated schema")
+		return fmt.Errorf("no %s definition in the generated schema", definition)
 	}
 	storage, ok := tags.Properties.Get("storage")
 	if !ok || storage == nil {
-		return fmt.Errorf("no storage property on the generated Tags")
+		return fmt.Errorf("no storage property on the generated %s", definition)
 	}
 	storage.Items = &jsonschema.Schema{Type: "string", Pattern: `\S`}
 	minItems := uint64(1)

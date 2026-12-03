@@ -8,6 +8,11 @@ export const productSchema = z.object({ "slug": z.string().regex(new RegExp("^[a
 
 export type Product = z.infer<typeof productSchema>
 
+/** The body of POST /api/v1/products: the product without the fields the server stamps. */
+export const newProductSchema = z.object({ "slug": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")), "model": z.string().regex(new RegExp("\\S")), "category": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")), "price": z.object({ "amount": z.number().gte(0), "currency": z.string().regex(new RegExp("^[A-Z]{3}$")) }).strict(), "specs": z.array(z.string().regex(new RegExp("\\S"))).min(1), "image": z.object({ "url": z.string().regex(new RegExp("\\S")), "alt": z.string().regex(new RegExp("\\S")), "width": z.number().int().gte(0).optional(), "height": z.number().int().gte(0).optional() }).strict(), "tags": z.object({ "brand": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")).optional(), "cpu": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")).optional(), "gpuSeries": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")).optional(), "ram": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")).optional(), "storage": z.array(z.string().regex(new RegExp("\\S"))).min(1).optional() }).strict().optional(), "onOffer": z.boolean().optional(), "offerPrice": z.object({ "amount": z.number().gte(0), "currency": z.string().regex(new RegExp("^[A-Z]{3}$")) }).strict().optional() }).strict()
+
+export type NewProduct = z.infer<typeof newProductSchema>
+
 /** A group of products, with the text its landing page shows. */
 export const categorySchema = z.object({ "slug": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")), "label": z.string().regex(new RegExp("\\S")), "description": z.string().optional(), "sortOrder": z.number().int().gte(0).optional() }).strict()
 
