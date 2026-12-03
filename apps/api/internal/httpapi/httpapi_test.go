@@ -28,8 +28,11 @@ type fakeStore struct {
 	listErr       error
 	getErr        error
 	vocabularyErr error
+	createErr     error
 	panicNow      bool
 	lastFilter    store.ProductFilter
+	lastProduct   catalog.Product
+	lastCategory  catalog.Category
 }
 
 func (f *fakeStore) ListProducts(_ context.Context, filter store.ProductFilter) ([]catalog.Product, error) {
@@ -97,6 +100,30 @@ func (f *fakeStore) Vocabulary(_ context.Context) (catalog.FilterVocabulary, err
 		return catalog.FilterVocabulary{}, f.vocabularyErr
 	}
 	return f.vocabulary, nil
+}
+
+func (f *fakeStore) CreateProduct(_ context.Context, product catalog.Product) (catalog.Product, error) {
+	if f.panicNow {
+		panic("boom")
+	}
+	if f.createErr != nil {
+		return catalog.Product{}, f.createErr
+	}
+	f.lastProduct = product
+	f.products = append(f.products, product)
+	return product, nil
+}
+
+func (f *fakeStore) CreateCategory(_ context.Context, category catalog.Category) (catalog.Category, error) {
+	if f.panicNow {
+		panic("boom")
+	}
+	if f.createErr != nil {
+		return catalog.Category{}, f.createErr
+	}
+	f.lastCategory = category
+	f.categories = append(f.categories, category)
+	return category, nil
 }
 
 func seededStore() *fakeStore {
@@ -311,17 +338,29 @@ func TestPanicBecomesA500Envelope(t *testing.T) {
 }
 
 func TestMethodNotAllowed(t *testing.T) {
-	rec := do(t, newTestHandler(seededStore()), http.MethodPost, "/api/v1/products", nil)
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("expected 405, got %d", rec.Code)
-	}
-	body := decodeBody[errorEnvelope](t, rec)
-	if body.Error.Code != "method_not_allowed" {
-		t.Fatalf("expected code method_not_allowed, got %+v", body.Error)
-	}
-	if got := rec.Header().Get("Allow"); got != "GET" {
-		t.Fatalf("expected an Allow: GET header, got %q", got)
-	}
+	t.Run("collection names both verbs", func(t *testing.T) {
+		rec := do(t, newTestHandler(seededStore()), http.MethodPut, "/api/v1/products", nil)
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("expected 405, got %d", rec.Code)
+		}
+		body := decodeBody[errorEnvelope](t, rec)
+		if body.Error.Code != "method_not_allowed" {
+			t.Fatalf("expected code method_not_allowed, got %+v", body.Error)
+		}
+		if got := rec.Header().Get("Allow"); got != "GET, POST" {
+			t.Fatalf("expected an Allow: GET, POST header, got %q", got)
+		}
+	})
+
+	t.Run("item only reads", func(t *testing.T) {
+		rec := do(t, newTestHandler(seededStore()), http.MethodDelete, "/api/v1/products/asus-tuf-a15", nil)
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("expected 405, got %d", rec.Code)
+		}
+		if got := rec.Header().Get("Allow"); got != "GET" {
+			t.Fatalf("expected an Allow: GET header, got %q", got)
+		}
+	})
 }
 
 func TestUnknownRouteIsA404Envelope(t *testing.T) {
@@ -376,8 +415,8 @@ func TestCORSPreflight(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d", rec.Code)
 	}
-	if got := rec.Header().Get("Access-Control-Allow-Methods"); !strings.Contains(got, "GET") {
-		t.Fatalf("expected GET in allow-methods, got %q", got)
+	if got := rec.Header().Get("Access-Control-Allow-Methods"); !strings.Contains(got, "GET") || !strings.Contains(got, "POST") {
+		t.Fatalf("expected GET and POST in allow-methods, got %q", got)
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != testOrigin {
 		t.Fatalf("expected the configured origin, got %q", got)
@@ -385,7 +424,7 @@ func TestCORSPreflight(t *testing.T) {
 }
 
 func TestCORSHeadersArePresentOnErrors(t *testing.T) {
-	rec := do(t, newTestHandler(seededStore()), http.MethodPost, "/api/v1/products", map[string]string{"Origin": testOrigin})
+	rec := do(t, newTestHandler(seededStore()), http.MethodPut, "/api/v1/products", map[string]string{"Origin": testOrigin})
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("expected 405, got %d", rec.Code)
 	}

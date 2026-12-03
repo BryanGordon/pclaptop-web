@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"pclaptop/api/internal/catalog"
 	"pclaptop/api/internal/store"
@@ -18,12 +19,22 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+// products serves the collection: GET lists, POST creates. Any other verb gets
+// the contract envelope naming the ones the route accepts.
+func (s *Server) products(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		s.listProducts(w, r)
+	case http.MethodPost:
+		s.createProduct(w, r)
+	default:
+		allowMethods(w, http.MethodGet, http.MethodPost)
+	}
+}
+
 // listProducts serves the catalogue, optionally narrowed with the query
 // filters: category, the tag facets, price range, offers and new arrivals.
 func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
-	if !allowGet(w, r) {
-		return
-	}
 	filter, err := parseProductQuery(r.URL.Query(), s.now())
 	if err != nil {
 		writeError(w, http.StatusBadRequest, codeInvalidQuery, err.Error())
@@ -71,11 +82,20 @@ func (s *Server) getProduct(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, itemResponse[catalog.Product]{Data: product})
 }
 
+// categories serves the collection: GET lists, POST creates.
+func (s *Server) categories(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		s.listCategories(w, r)
+	case http.MethodPost:
+		s.createCategory(w, r)
+	default:
+		allowMethods(w, http.MethodGet, http.MethodPost)
+	}
+}
+
 // listCategories serves every category, ready for the storefront menus.
 func (s *Server) listCategories(w http.ResponseWriter, r *http.Request) {
-	if !allowGet(w, r) {
-		return
-	}
 	if !checkQuery(w, r) {
 		return
 	}
@@ -129,15 +149,22 @@ func (s *Server) internalError(w http.ResponseWriter, r *http.Request, err error
 	writeError(w, http.StatusInternalServerError, codeInternal, "the server could not complete the request")
 }
 
-// allowGet enforces the single method every endpoint supports and answers 405
-// with the contract envelope when it does not match.
+// allowGet guards the endpoints that only read: the probe and the single-item
+// routes. It answers 405 with the contract envelope when the method is not GET.
 func allowGet(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method == http.MethodGet {
 		return true
 	}
-	w.Header().Set("Allow", http.MethodGet)
-	writeError(w, http.StatusMethodNotAllowed, codeMethodNotAllowed, "this endpoint only accepts GET")
+	allowMethods(w, http.MethodGet)
 	return false
+}
+
+// allowMethods answers 405 naming the verbs the route accepts, so a client that
+// guessed wrong is told what to send instead of being left to the docs.
+func allowMethods(w http.ResponseWriter, methods ...string) {
+	w.Header().Set("Allow", strings.Join(methods, ", "))
+	writeError(w, http.StatusMethodNotAllowed, codeMethodNotAllowed,
+		fmt.Sprintf("this endpoint only accepts %s", strings.Join(methods, " and ")))
 }
 
 // checkQuery enforces the endpoint's query contract: only the parameters it

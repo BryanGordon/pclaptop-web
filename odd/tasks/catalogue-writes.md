@@ -1,0 +1,44 @@
+# Catálogo — creación por POST
+
+Rama `feat/backend-api`. Runner: `go -C apps/api test ./...`. Verificación funcional: `pnpm gen:check`, `pnpm contracts:typecheck` y servidor real con `pnpm contracts:check`.
+
+## Specs
+
+- **S1** — «Bien entonces pasemos a realizar los metodos POST.»: `POST /api/v1/products` crea un producto y responde `201` con `{ "data": Product }` y `Location: /api/v1/products/<slug>`.
+- **S2** — «Productos y categorías»: `POST /api/v1/categories` hace lo mismo con `Category` (mismo cuerpo que el recurso, `Location: /api/v1/categories/<slug>`).
+- **S3** — «En los JSON del disco»: lo creado se persiste en `data/*.json` con escritura atómica (temporal + rename), un mutex serializa las escrituras y el snapshot en memoria se actualiza solo después de que el fichero esté escrito. Si la escritura falla, memoria y respuesta no cambian.
+- **S4** — «El cliente lo envía» (slug): el cuerpo lleva `slug`, obligatorio, con el patrón de slug. Un slug ya existente responde `409 conflict`; el servidor no inventa sufijos.
+- **S5** — `createdAt` no forma parte del cuerpo: lo sella el servidor con el reloj inyectable. Así `new` empieza a ser real para lo creado.
+- **S6** — Validación: el cuerpo se valida contra el schema de entrada (campos obligatorios, patrones, `storage` no vacío), y el catálogo contra sus reglas (la categoría existe, las tags están en `filters.json`). Fallo → `400 invalid_body`; duplicado → `409 conflict`; `Content-Type` que no es `application/json` → `415 unsupported_media_type`; cuerpo por encima del límite → `413 payload_too_large`.
+- **S7** — «No hace falta auth en esta fase del proyecto, implementaremos el auth cuando lleguemos al CMS.»: los POST no llevan autenticación. Se documenta como deuda explícita: el puerto de escritura no debe exponerse fuera de local hasta que exista auth.
+- **S8** — Contrato: el schema de entrada se genera desde los structs (`product-input.schema.json`) y el zod lo publica; el enum de códigos de error del contrato incluye los que usa la API.
+- **S9** — Solo POST. `PUT`, `PATCH` y `DELETE` quedan fuera de esta fase y el router los rechaza con `405`.
+
+## Tasks
+
+| ID | Task | Specs | Route | Status |
+| --- | --- | --- | --- | --- |
+| T1 | `catalog`: `NewProduct`, `Product(createdAt)`, regla de referencia por producto | S1, S4, S5 | inline | hecho |
+| T2 | `schemagen` + `catalogschema`: schema de entrada y su validación | S6, S8 | inline | hecho |
+| T3 | `store`: `CreateProduct`/`CreateCategory`, `ErrConflict`, `ErrInvalid` | S1, S2 | inline | hecho |
+| T4 | `jsonstore`: mutex, escritura atómica, snapshot y errores | S3, S6 | inline | hecho |
+| T5 | `httpapi`: decodificación estricta, POST, códigos y `Location` | S1, S2, S6, S9 | inline | hecho |
+| T6 | Contrato zod: schema de entrada y enum de códigos | S8 | inline | hecho |
+| T7 | Documentación | S7, S8 | inline | hecho |
+
+## Log
+
+- **L1** — Petición (user, verbatim, 2026-12-03): «Bien entonces pasemos a realizar los metodos POST.»
+
+- **L2** — Decisiones del cliente (2026-12-03): persistencia «En los JSON del disco»; alcance «Productos y categorías»; auth «No hace falta auth en esta fase del proyecto, implementaremos el auth cuando lleguemos al CMS.»; slug «El cliente lo envía».
+
+- **L3** — Diseño (2026-12-03). El cuerpo de `POST /products` es un struct propio, `catalog.NewProduct`, y genera su propio documento (`product-input.schema.json`) en vez de reutilizar `Product`: aceptar `createdAt` y descartarlo en silencio habría convertido una errata del cliente en un producto con fecha de hoy. `TestProductInputIsTheEntityMinusCreatedAt` compara los conjuntos de propiedades de los dos schemas, así que añadir un campo a uno y olvidar el otro falla en vez de derivar. La regla de «la categoría existe / la tag está declarada» vive en el store (`catalog.ValidateProductAgainst`), no en el transporte: es una propiedad del catálogo completo y el adaptador es quien lo posee. Los errores de creación usan `store.ConflictError`/`store.InvalidError`, que desempaquetan al centinela (`errors.Is`) y su `Error()` es ya la frase para el cliente.
+
+- **L4** — Escritura (2026-12-03). `jsonstore` pasa a tener `dir`, un `sync.RWMutex` y escritura atómica: documento con la misma indentación de 2 espacios y salto final, fichero temporal en el mismo directorio, `Sync`, `Rename`, y solo después se cambia el snapshot. El chequeo de slug duplicado ocurre bajo el mismo lock que la inserción (8 creaciones concurrentes del mismo slug → 1 éxito y 7 conflictos, verificado en test). Un fallo de escritura se prueba sustituyendo el directorio por un fichero: error, y el producto no queda en memoria.
+
+- **L5** — Verificación (2026-12-03). `go test ./...`, `go vet ./...`, `gofmt -l` limpios; `pnpm gen:check` («schemas are up to date», «generated.ts is up to date») y `pnpm contracts:typecheck` limpios. Servidor real en `:8099` con una copia temporal de `data/`: POST producto → `201` + `Location` + `createdAt` del reloj (`2026-12-03T05:44:20.9125046Z`); duplicado → `409 conflict`; categoría inexistente → `400 invalid_body`; `createdAt` en el cuerpo → `400` con «additional properties 'createdAt' not allowed»; sin `Content-Type` → `415`; POST de categoría → `201`; `PUT` → `405` con `Allow: GET, POST`; `products.json` y `categories.json` de la copia reescritos con el registro nuevo; `PCL_API_URL=http://localhost:8099 pnpm contracts:check` → «Contract satisfied.» con las tres nuevas comprobaciones (405 con PUT, 415, 400).
+
+- **L6** — Hallazgo (2026-12-03). `go test -race` no puede ejecutarse en esta máquina: `-race requires cgo` y no hay `gcc` en el PATH. La concurrencia queda cubierta por el test de 8 creaciones simultáneas (invariante: exactamente una gana), no por el detector de carreras.
+
+- **L7** — Hallazgo (2026-12-03). `packages/contracts/scripts/check-api.ts` comprobaba el 405 con un `POST /api/v1/products`; con el endpoint ya existente eso habría creado un producto en la API viva. La comprobación pasa a `PUT` y se añaden dos sondas que no tocan el store (415 sin cuerpo JSON y 400 con `{}`), más una validación local de `newProductSchema`.
+

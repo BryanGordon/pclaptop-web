@@ -34,10 +34,14 @@ type (
 // Error codes. They are part of the contract, so clients switch on these, never
 // on the message text.
 const (
-	codeInvalidQuery     = "invalid_query"
-	codeNotFound         = "not_found"
-	codeMethodNotAllowed = "method_not_allowed"
-	codeInternal         = "internal"
+	codeInvalidQuery         = "invalid_query"
+	codeInvalidBody          = "invalid_body"
+	codeNotFound             = "not_found"
+	codeMethodNotAllowed     = "method_not_allowed"
+	codeConflict             = "conflict"
+	codePayloadTooLarge      = "payload_too_large"
+	codeUnsupportedMediaType = "unsupported_media_type"
+	codeInternal             = "internal"
 )
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

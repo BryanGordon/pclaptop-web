@@ -14,6 +14,7 @@ import {
   categoryListSchema,
   errorEnvelopeSchema,
   healthResponseSchema,
+  newProductSchema,
   parseContract,
   productItemSchema,
   productListSchema,
@@ -121,7 +122,7 @@ async function main() {
     return '404 not_found'
   })
 
-  const wrongMethod = await request('/api/v1/products', { method: 'POST' })
+  const wrongMethod = await request('/api/v1/products', { method: 'PUT' })
   await check('wrong method answers 405', async () => {
     if (wrongMethod.status !== 405) throw new Error(`expected 405, got ${wrongMethod.status}`)
     const parsed = parseContract(errorEnvelopeSchema, wrongMethod.body, '405 envelope')
@@ -129,6 +130,48 @@ async function main() {
       throw new Error(`expected code method_not_allowed, got ${parsed.error.code}`)
     }
     return '405 method_not_allowed'
+  })
+
+  // The write probes stop before the store: no body and an empty document both
+  // fail validation, so running the check never edits the catalogue.
+  const notJson = await request('/api/v1/products', { method: 'POST' })
+  await check('a create without a JSON body answers 415', async () => {
+    if (notJson.status !== 415) throw new Error(`expected 415, got ${notJson.status}`)
+    const parsed = parseContract(errorEnvelopeSchema, notJson.body, '415 envelope')
+    if (parsed.error.code !== 'unsupported_media_type') {
+      throw new Error(`expected code unsupported_media_type, got ${parsed.error.code}`)
+    }
+    return '415 unsupported_media_type'
+  })
+
+  const invalidCreate = await request('/api/v1/products', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  })
+  await check('an invalid create body answers 400', async () => {
+    if (invalidCreate.status !== 400) throw new Error(`expected 400, got ${invalidCreate.status}`)
+    const parsed = parseContract(errorEnvelopeSchema, invalidCreate.body, '400 envelope')
+    if (parsed.error.code !== 'invalid_body') {
+      throw new Error(`expected code invalid_body, got ${parsed.error.code}`)
+    }
+    return '400 invalid_body'
+  })
+
+  await check('the create contract accepts a minimal product', async () => {
+    parseContract(
+      newProductSchema,
+      {
+        slug: 'contract-probe',
+        model: 'Contract probe',
+        category: 'equipos',
+        price: { amount: 1, currency: 'USD' },
+        specs: ['probe'],
+        image: { url: '/media/contrato/probe.webp', alt: 'Contract probe' },
+      },
+      'newProductSchema',
+    )
+    return 'newProductSchema satisfied'
   })
 
   console.log(failures === 0 ? '\nContract satisfied.' : `\n${failures} check(s) failed.`)

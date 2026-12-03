@@ -1,6 +1,6 @@
-// Package jsonstore is the phase-1 store.Store adapter: it reads the catalogue
-// from JSON files and keeps an immutable in-memory snapshot for the process
-// lifetime.
+// Package jsonstore is the phase-1 store.Store adapter: it keeps the catalogue
+// in memory, hydrates it from JSON files at startup and writes every change back
+// to those files before making it visible.
 //
 // Nothing outside this package knows the data lives in files. Replacing it with
 // a Supabase or CMS adapter means writing a new type with the same methods and
@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"pclaptop/api/internal/catalog"
 	"pclaptop/api/internal/store"
@@ -30,10 +31,18 @@ const (
 	filtersFile    = "filters.json"
 )
 
-// Store is a read-only snapshot loaded once at startup. Reads never touch the
-// disk, so they are fast and safe to serve concurrently: every method returns
-// copies, never the internal slices.
+// Store keeps the catalogue in memory and mirrors every change to the JSON files
+// it was loaded from.
+//
+// Reads take a read lock and return copies, so serving never touches the disk.
+// Writes take the write lock, check the catalogue-wide rules against the current
+// snapshot, rewrite the file atomically and only then swap the in-memory copy: a
+// failed write leaves memory and disk agreeing with each other, and a reader
+// never sees half an array.
 type Store struct {
+	dir string
+
+	mu         sync.RWMutex
 	products   []catalog.Product
 	categories []catalog.Category
 	vocabulary catalog.FilterVocabulary
@@ -80,6 +89,7 @@ func Load(dir string, log *slog.Logger) (*Store, error) {
 	}
 
 	s := &Store{
+		dir:           dir,
 		products:      products,
 		categories:    categories,
 		vocabulary:    vocabulary,
@@ -163,6 +173,9 @@ func readVocabulary(path string, log *slog.Logger) (catalog.FilterVocabulary, er
 // category or tag value yields an empty list, never an error: the HTTP layer
 // already rejected values the vocabulary does not declare.
 func (s *Store) ListProducts(_ context.Context, filter store.ProductFilter) ([]catalog.Product, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
 	out := make([]catalog.Product, 0, len(s.products))
 	for _, p := range s.products {
 		if !matchesProduct(p, filter) {
@@ -244,6 +257,9 @@ func matchesOneOfAny(selected, values []string) bool {
 
 // GetProduct returns one product by slug, or store.ErrNotFound.
 func (s *Store) GetProduct(_ context.Context, slug string) (catalog.Product, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
 	i, ok := s.productIndex[slug]
 	if !ok {
 		return catalog.Product{}, store.ErrNotFound
@@ -253,6 +269,9 @@ func (s *Store) GetProduct(_ context.Context, slug string) (catalog.Product, err
 
 // ListCategories returns a copy of every category.
 func (s *Store) ListCategories(_ context.Context) ([]catalog.Category, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
 	out := make([]catalog.Category, len(s.categories))
 	copy(out, s.categories)
 	return out, nil
@@ -260,6 +279,9 @@ func (s *Store) ListCategories(_ context.Context) ([]catalog.Category, error) {
 
 // GetCategory returns one category by slug, or store.ErrNotFound.
 func (s *Store) GetCategory(_ context.Context, slug string) (catalog.Category, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
 	i, ok := s.categoryIndex[slug]
 	if !ok {
 		return catalog.Category{}, store.ErrNotFound
@@ -269,6 +291,8 @@ func (s *Store) GetCategory(_ context.Context, slug string) (catalog.Category, e
 
 // Vocabulary returns a copy of the declared filter vocabulary.
 func (s *Store) Vocabulary(_ context.Context) (catalog.FilterVocabulary, error) {
+	// The vocabulary is fixed at load time and its slices are never written
+	// again, so it needs no lock: the copy is what protects the caller.
 	return catalog.FilterVocabulary{
 		Brand:     append([]string(nil), s.vocabulary.Brand...),
 		CPU:       append([]string(nil), s.vocabulary.CPU...),
@@ -276,4 +300,103 @@ func (s *Store) Vocabulary(_ context.Context) (catalog.FilterVocabulary, error) 
 		RAM:       append([]string(nil), s.vocabulary.RAM...),
 		Storage:   append([]string(nil), s.vocabulary.Storage...),
 	}, nil
+}
+
+// CreateProduct checks the product against the rest of the catalogue, appends it
+// and rewrites products.json before the new product becomes visible.
+//
+// The slug check happens under the same lock as the insert, so two concurrent
+// creates with the same slug cannot both succeed. The category and vocabulary
+// checks belong here rather than in the transport: they are properties of the
+// whole catalogue, and the adapter is what owns it.
+func (s *Store) CreateProduct(_ context.Context, product catalog.Product) (catalog.Product, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := product.Validate(); err != nil {
+		return catalog.Product{}, store.InvalidError{Reason: err.Error()}
+	}
+	if _, exists := s.productIndex[product.Slug]; exists {
+		return catalog.Product{}, store.ConflictError{Reason: fmt.Sprintf("slug %q already exists", product.Slug)}
+	}
+	if err := catalog.ValidateProductAgainst(product, s.categories, s.vocabulary); err != nil {
+		return catalog.Product{}, store.InvalidError{Reason: err.Error()}
+	}
+
+	next := make([]catalog.Product, len(s.products)+1)
+	copy(next, s.products)
+	next[len(s.products)] = product
+	if err := s.write(productsFile, next); err != nil {
+		return catalog.Product{}, err
+	}
+
+	s.products = next
+	s.productIndex[product.Slug] = len(next) - 1
+	return product, nil
+}
+
+// CreateCategory appends a category and rewrites categories.json before the new
+// category becomes visible. It answers ErrConflict when the slug is taken.
+func (s *Store) CreateCategory(_ context.Context, category catalog.Category) (catalog.Category, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := category.Validate(); err != nil {
+		return catalog.Category{}, store.InvalidError{Reason: err.Error()}
+	}
+	if _, exists := s.categoryIndex[category.Slug]; exists {
+		return catalog.Category{}, store.ConflictError{Reason: fmt.Sprintf("slug %q already exists", category.Slug)}
+	}
+
+	next := make([]catalog.Category, len(s.categories)+1)
+	copy(next, s.categories)
+	next[len(s.categories)] = category
+	if err := s.write(categoriesFile, next); err != nil {
+		return catalog.Category{}, err
+	}
+
+	s.categories = next
+	s.categoryIndex[category.Slug] = len(next) - 1
+	return category, nil
+}
+
+// write replaces one catalogue file atomically. The document goes to a temporary
+// file in the same directory, because a rename is only atomic within one
+// filesystem, is flushed to disk and then renamed over the original: a crash
+// mid-write leaves the previous file intact and a reader never sees half an
+// array. The data directory may be missing in a fresh checkout, so the first
+// write creates it.
+func (s *Store) write(name string, value any) error {
+	document, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encoding %s: %w", name, err)
+	}
+	document = append(document, '\n')
+
+	if err := os.MkdirAll(s.dir, 0o755); err != nil {
+		return fmt.Errorf("creating the data directory: %w", err)
+	}
+
+	temp, err := os.CreateTemp(s.dir, "."+name+".tmp-*")
+	if err != nil {
+		return fmt.Errorf("creating a temporary file for %s: %w", name, err)
+	}
+	tempPath := temp.Name()
+	defer os.Remove(tempPath) // no-op once the rename below has succeeded
+
+	if _, err := temp.Write(document); err != nil {
+		temp.Close()
+		return fmt.Errorf("writing %s: %w", name, err)
+	}
+	if err := temp.Sync(); err != nil {
+		temp.Close()
+		return fmt.Errorf("flushing %s: %w", name, err)
+	}
+	if err := temp.Close(); err != nil {
+		return fmt.Errorf("closing %s: %w", name, err)
+	}
+	if err := os.Rename(tempPath, filepath.Join(s.dir, name)); err != nil {
+		return fmt.Errorf("replacing %s: %w", name, err)
+	}
+	return nil
 }

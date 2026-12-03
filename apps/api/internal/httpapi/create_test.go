@@ -1,0 +1,263 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"pclaptop/api/internal/catalog"
+	"pclaptop/api/internal/store"
+)
+
+const newProductBody = `{
+  "slug": "monitor-27",
+  "model": "Monitor 27",
+  "category": "monitores",
+  "price": {"amount": 220, "currency": "USD"},
+  "specs": ["27 pulgadas", "144Hz"],
+  "image": {"url": "/media/monitores/m.webp", "alt": "Monitor 27"},
+  "tags": {"brand": "lg"}
+}`
+
+const newCategoryBody = `{"slug": "sillas", "label": "Sillas", "sortOrder": 3}`
+
+// clockedHandler builds the API around a fixed clock so a test can assert the
+// exact date the server stamps on a created product.
+func clockedHandler(st store.Store, now time.Time) http.Handler {
+	return New(st, Config{
+		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+		AllowedOrigins: []string{testOrigin},
+		Now:            func() time.Time { return now },
+	})
+}
+
+func doBody(t *testing.T, h http.Handler, method, target, contentType, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestCreateProduct(t *testing.T) {
+	st := seededStore()
+	now := time.Date(2026, 12, 3, 14, 30, 0, 0, time.UTC)
+	h := clockedHandler(st, now)
+
+	rec := doBody(t, h, http.MethodPost, "/api/v1/products", "application/json", newProductBody)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Location"); got != "/api/v1/products/monitor-27" {
+		t.Fatalf("unexpected Location header %q", got)
+	}
+	body := decodeBody[productItem](t, rec)
+	if body.Data.Slug != "monitor-27" || body.Data.Model != "Monitor 27" {
+		t.Fatalf("unexpected payload: %+v", body.Data)
+	}
+	if !body.Data.CreatedAt.Equal(now) {
+		t.Fatalf("expected the server clock %s, got %s", now, body.Data.CreatedAt)
+	}
+	if !st.lastProduct.CreatedAt.Equal(now) {
+		t.Fatalf("the store received %s instead of the server clock", st.lastProduct.CreatedAt)
+	}
+
+	// The created product is part of the collection from that moment on.
+	rec = do(t, h, http.MethodGet, "/api/v1/products/monitor-27", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the created product is not readable: %d", rec.Code)
+	}
+}
+
+func TestCreateProductRejectsAClientStampedDate(t *testing.T) {
+	st := seededStore()
+	body := strings.Replace(newProductBody, `"category": "monitores",`, `"category": "monitores", "createdAt": "2026-12-01T00:00:00Z",`, 1)
+
+	rec := doBody(t, newTestHandler(st), http.MethodPost, "/api/v1/products", "application/json", body)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if envelope := decodeBody[errorEnvelope](t, rec); envelope.Error.Code != codeInvalidBody {
+		t.Fatalf("expected code %s, got %+v", codeInvalidBody, envelope.Error)
+	}
+	if !strings.Contains(rec.Body.String(), "createdAt") {
+		t.Fatalf("expected the message to name createdAt, got %s", rec.Body.String())
+	}
+	if st.lastProduct.Slug != "" {
+		t.Fatal("a rejected body must not reach the store")
+	}
+}
+
+func TestCreateProductContentType(t *testing.T) {
+	cases := []struct {
+		name        string
+		contentType string
+		want        int
+	}{
+		{name: "no content type", contentType: "", want: http.StatusUnsupportedMediaType},
+		{name: "plain text", contentType: "text/plain", want: http.StatusUnsupportedMediaType},
+		{name: "json with charset", contentType: "application/json; charset=utf-8", want: http.StatusCreated},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := doBody(t, newTestHandler(seededStore()), http.MethodPost, "/api/v1/products", tt.contentType, newProductBody)
+			if rec.Code != tt.want {
+				t.Fatalf("expected %d, got %d: %s", tt.want, rec.Code, rec.Body.String())
+			}
+			if tt.want == http.StatusUnsupportedMediaType {
+				if envelope := decodeBody[errorEnvelope](t, rec); envelope.Error.Code != codeUnsupportedMediaType {
+					t.Fatalf("expected code %s, got %+v", codeUnsupportedMediaType, envelope.Error)
+				}
+			}
+		})
+	}
+}
+
+func TestCreateProductRejectsMalformedBodies(t *testing.T) {
+	cases := map[string]string{
+		"empty body":         "",
+		"broken json":        `{"slug":`,
+		"two documents":      `{} {}`,
+		"missing slug":       `{"model": "M", "category": "monitores", "price": {"amount": 1, "currency": "USD"}, "specs": ["x"], "image": {"url": "u", "alt": "a"}}`,
+		"empty storage list": strings.Replace(newProductBody, `"tags": {"brand": "lg"}`, `"tags": {"storage": []}`, 1),
+		"negative price":     strings.Replace(newProductBody, `"amount": 220`, `"amount": -1`, 1),
+	}
+
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			st := seededStore()
+			rec := doBody(t, newTestHandler(st), http.MethodPost, "/api/v1/products", "application/json", body)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+			}
+			if envelope := decodeBody[errorEnvelope](t, rec); envelope.Error.Code != codeInvalidBody {
+				t.Fatalf("expected code %s, got %+v", codeInvalidBody, envelope.Error)
+			}
+			if st.lastProduct.Slug != "" {
+				t.Fatal("a rejected body must not reach the store")
+			}
+		})
+	}
+}
+
+func TestCreateProductRejectsAnOversizedBody(t *testing.T) {
+	body := `{"slug": "` + strings.Repeat("a", maxBodyBytes) + `"}`
+	rec := doBody(t, newTestHandler(seededStore()), http.MethodPost, "/api/v1/products", "application/json", body)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413, got %d", rec.Code)
+	}
+	if envelope := decodeBody[errorEnvelope](t, rec); envelope.Error.Code != codePayloadTooLarge {
+		t.Fatalf("expected code %s, got %+v", codePayloadTooLarge, envelope.Error)
+	}
+}
+
+// TestCreateProductMapsStoreOutcomes pins the translation from the port's
+// sentinels to the error contract.
+func TestCreateProductMapsStoreOutcomes(t *testing.T) {
+	cases := []struct {
+		name        string
+		storeErr    error
+		wantStatus  int
+		wantCode    string
+		wantMessage string
+	}{
+		{
+			name:        "duplicate slug",
+			storeErr:    store.ConflictError{Reason: `slug "monitor-27" already exists`},
+			wantStatus:  http.StatusConflict,
+			wantCode:    codeConflict,
+			wantMessage: "monitor-27",
+		},
+		{
+			name:        "unknown category",
+			storeErr:    store.InvalidError{Reason: `category "impresoras" is not declared in categories`},
+			wantStatus:  http.StatusBadRequest,
+			wantCode:    codeInvalidBody,
+			wantMessage: "impresoras",
+		},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			st := seededStore()
+			st.createErr = tt.storeErr
+			rec := doBody(t, newTestHandler(st), http.MethodPost, "/api/v1/products", "application/json", newProductBody)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("expected %d, got %d: %s", tt.wantStatus, rec.Code, rec.Body.String())
+			}
+			envelope := decodeBody[errorEnvelope](t, rec)
+			if envelope.Error.Code != tt.wantCode {
+				t.Fatalf("expected code %s, got %+v", tt.wantCode, envelope.Error)
+			}
+			if !strings.Contains(envelope.Error.Message, tt.wantMessage) {
+				t.Fatalf("expected the message to mention %q, got %q", tt.wantMessage, envelope.Error.Message)
+			}
+		})
+	}
+
+	t.Run("unexpected failure stays internal", func(t *testing.T) {
+		st := seededStore()
+		st.createErr = errors.New("the disk caught fire")
+		rec := doBody(t, newTestHandler(st), http.MethodPost, "/api/v1/products", "application/json", newProductBody)
+
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("expected 500, got %d", rec.Code)
+		}
+		if strings.Contains(rec.Body.String(), "caught fire") {
+			t.Fatal("the internal message leaked to the client")
+		}
+	})
+}
+
+func TestCreateProductRejectsAQueryString(t *testing.T) {
+	rec := doBody(t, newTestHandler(seededStore()), http.MethodPost, "/api/v1/products?x=y", "application/json", newProductBody)
+	assertInvalidQuery(t, rec)
+}
+
+func TestCreateCategory(t *testing.T) {
+	st := seededStore()
+	rec := doBody(t, newTestHandler(st), http.MethodPost, "/api/v1/categories", "application/json", newCategoryBody)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Location"); got != "/api/v1/categories/sillas" {
+		t.Fatalf("unexpected Location header %q", got)
+	}
+
+	var body struct {
+		Data catalog.Category `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decoding body: %v", err)
+	}
+	if body.Data.Slug != "sillas" || body.Data.Label != "Sillas" {
+		t.Fatalf("unexpected payload: %+v", body.Data)
+	}
+
+	// The body is the resource itself: a field the resource does not have is a
+	// client error here too.
+	bad := `{"slug": "sillas", "label": "Sillas", "image": {"url": "u", "alt": "a"}}`
+	rec = doBody(t, newTestHandler(seededStore()), http.MethodPost, "/api/v1/categories", "application/json", bad)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", rec.Code)
+	}
+
+	// A repeated slug is a conflict, exactly like products.
+	st = seededStore()
+	st.createErr = store.ConflictError{Reason: `slug "sillas" already exists`}
+	rec = doBody(t, newTestHandler(st), http.MethodPost, "/api/v1/categories", "application/json", newCategoryBody)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409, got %d", rec.Code)
+	}
+}

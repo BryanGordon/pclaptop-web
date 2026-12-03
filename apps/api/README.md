@@ -20,8 +20,8 @@ apps/api
 │   ├── catalogschema/    # generated *.schema.json (embedded) + document validation
 │   ├── schemagen/        # reflection: structs → JSON Schema (generator only)
 │   ├── config/           # environment → Config (defaults everywhere)
-│   ├── store/            # the port: Store interface, ErrNotFound, ProductFilter
-│   │   └── jsonstore/    # adapter: reads data/*.json, strict decoding
+│   ├── store/            # the port: Store interface, Err* sentinels, ProductFilter
+│   │   └── jsonstore/    # adapter: loads data/*.json and writes changes back
 │   └── httpapi/          # routes, envelopes, CORS, request log, panic recovery
 └── data/                 # JSON files (not committed yet)
 ```
@@ -42,12 +42,17 @@ internal/catalog/*.go ──(cmd/gen-schema)──▶ internal/catalogschema/*.s
                                                    ──▶ src/generated.ts
 ```
 
-- The two documents are JSON Schema Draft 2020-12. They are generated and
-  committed, so the API build and the front-end build need no generator, and the
-  front-end needs no Go toolchain.
+- The documents are JSON Schema Draft 2020-12. They are generated and committed,
+  so the API build and the front-end build need no generator, and the front-end
+  needs no Go toolchain.
 - `catalog.Product.Validate()` and `Category.Validate()` marshal the record and
   validate it against the embedded schema, so the server and the contract cannot
   drift apart.
+- `product.schema.json` describes the stored product and
+  `product-input.schema.json` the `POST` body: the same document minus the fields
+  the server stamps (`createdAt`). A test compares both field sets, so adding a
+  field to one struct and forgetting the other fails the build instead of
+  drifting.
 - Only the rules a schema cannot express stay in Go (`internal/catalog/validate.go`):
   unique slugs, every product pointing at a declared category and every tag value
   declared in the filter vocabulary.
@@ -74,8 +79,10 @@ survive a test run.
 | --- | --- | --- |
 | `GET` | `/healthz` | `{ "status": "ok" }` |
 | `GET` | `/api/v1/products` (filters below) | `{ "data": [Product], "meta": { "count": n } }` |
+| `POST` | `/api/v1/products` (body below) | `201`, `{ "data": Product }` + `Location` |
 | `GET` | `/api/v1/products/{slug}` | `{ "data": Product }` |
 | `GET` | `/api/v1/categories` | `{ "data": [Category], "meta": { "count": n } }` |
+| `POST` | `/api/v1/categories` (body below) | `201`, `{ "data": Category }` + `Location` |
 | `GET` | `/api/v1/categories/{slug}` | `{ "data": Category }` |
 
 The query string is part of the contract, not decoration. `/api/v1/products`
@@ -110,13 +117,60 @@ is the same URL as no query (RFC 3986), and clients disagree on whether they kee
 it, so it answers normally instead of failing.
 
 Every failure uses the same envelope: `{ "error": { "code", "message" } }`, with
-codes `invalid_query`, `not_found`, `method_not_allowed` and `internal`. Unknown
+codes `invalid_query`, `invalid_body`, `not_found`, `method_not_allowed`,
+`conflict`, `payload_too_large`, `unsupported_media_type` and `internal`. Unknown
 routes and wrong methods answer JSON too — nothing falls back to plain text.
+
+## Creating records
+
+`POST /api/v1/products` and `POST /api/v1/categories` store one record and answer
+`201` with the resource as a later `GET` would return it, plus a `Location` header
+with its new URL.
+
+- `Content-Type: application/json` is required (`415 unsupported_media_type`
+  otherwise) and the body is capped at 1 MiB (`413 payload_too_large`).
+- The product body is the resource without `createdAt`: the server stamps it from
+  its own clock, which is what makes `?new=true` honest for created records.
+  Sending `createdAt` is a `400 invalid_body`, not a field that gets ignored.
+- The category body is the resource itself:
+  `{ "slug", "label", "description"?, "sortOrder"? }`.
+- The same schema that guards the files validates the body, and the catalogue
+  rules then run against the stored data: the category must exist and every tag
+  must be declared in `filters.json`, otherwise `400 invalid_body`.
+- `slug` is required and unique: a duplicate answers `409 conflict`, and the
+  server never invents suffixes.
+
+```bash
+curl -i -X POST http://localhost:8080/api/v1/products \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "slug": "monitor-27",
+    "model": "Monitor 27",
+    "category": "monitores",
+    "price": { "amount": 220, "currency": "USD" },
+    "specs": ["27 pulgadas", "144Hz"],
+    "image": { "url": "/media/monitores/monitor-27.webp", "alt": "Monitor 27" },
+    "tags": { "brand": "lg" }
+  }'
+```
+
+> **No authentication yet.** The create endpoints are open on purpose for this
+> phase: do not expose the port outside a trusted machine until auth lands with
+> the CMS. `POST` is the only write verb; `PUT`, `PATCH` and `DELETE` answer
+> `405`.
+
+The JSON adapter rewrites `products.json` or `categories.json` atomically — a
+temporary file in the same directory, flushed and renamed over the original —
+and only then updates memory. A crash mid-write keeps the previous file, and a
+failed write leaves the catalogue as it was.
 
 ## Data files
 
 `PCL_API_DATA_DIR` (default `./data`, relative to the process directory).
-Three optional files: `categories.json`, `products.json` and `filters.json`.
+Three optional files: `categories.json`, `products.json` and `filters.json`. The
+API rewrites `products.json` and `categories.json` when a record is created;
+`filters.json` is only read, because its values are the vocabulary the create
+path validates against.
 
 | File | Shape |
 | --- | --- |
@@ -214,4 +268,6 @@ pnpm contracts:check   # validates the running API against the zod schemas
 - The front-end does not call the API yet.
 - No sorting: the list keeps the store order. `sort`/`order` parameters are a
   later phase.
-- No authentication, pagination or write endpoints.
+- No authentication: the create endpoints are open until the CMS brings auth.
+- No `PUT`, `PATCH` or `DELETE`: records are created and read, not edited yet.
+- No pagination.

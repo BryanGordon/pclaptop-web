@@ -22,6 +22,34 @@ import (
 // (wrapped or not) so the HTTP layer can answer 404 without inspecting strings.
 var ErrNotFound = errors.New("not found")
 
+// ErrConflict reports that a create would duplicate a record the store already
+// has. The adapter decides what its key is (the slug here), so two concurrent
+// creates cannot both succeed.
+var ErrConflict = errors.New("conflict")
+
+// ErrInvalid reports that a create breaks a catalogue rule that needs the rest
+// of the catalogue to check: a product pointing at a category that does not
+// exist, or a tag value the vocabulary does not declare. Shape errors live in
+// the domain, this one belongs to the store because it depends on its contents.
+var ErrInvalid = errors.New("invalid")
+
+// ConflictError and InvalidError carry the reason a create was rejected in the
+// wording a client can read. They unwrap to their sentinel, so errors.Is keeps
+// classifying while err.Error() stays one sentence instead of a log line.
+type ConflictError struct {
+	Reason string
+}
+
+func (e ConflictError) Error() string { return e.Reason }
+func (e ConflictError) Unwrap() error { return ErrConflict }
+
+type InvalidError struct {
+	Reason string
+}
+
+func (e InvalidError) Error() string { return e.Reason }
+func (e InvalidError) Unwrap() error { return ErrInvalid }
+
 // ProductFilter narrows a product list. The zero value means "every product",
 // so new filters can be added later without changing existing callers.
 //
@@ -65,4 +93,14 @@ type Store interface {
 	// Vocabulary returns the values the tag facets accept. It is catalogue
 	// metadata, so a remote source can own it exactly like the products.
 	Vocabulary(ctx context.Context) (catalog.FilterVocabulary, error)
+
+	// CreateProduct stores a product that already carries its creation date and
+	// returns it as stored. It returns ErrConflict when the slug is taken and
+	// ErrInvalid (wrapped, with a message fit for a client) when the category or
+	// a tag is not declared. The record must be durable before it becomes
+	// visible: a failed write leaves the catalogue as it was.
+	CreateProduct(ctx context.Context, product catalog.Product) (catalog.Product, error)
+	// CreateCategory stores a category and returns it as stored. It returns
+	// ErrConflict when the slug is taken.
+	CreateCategory(ctx context.Context, category catalog.Category) (catalog.Category, error)
 }
