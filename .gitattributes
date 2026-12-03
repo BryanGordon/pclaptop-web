@@ -1,0 +1,4 @@
+# Text files are stored and checked out with LF on every platform. The generated
+# JSON Schema and the zod contract are compared byte for byte by `pnpm gen:check`
+# and by the Go tests, so a checkout that rewrites them to CRLF makes both fail.
+* text=auto eol=lf
