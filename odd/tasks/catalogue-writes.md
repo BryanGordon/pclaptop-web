@@ -42,3 +42,5 @@ Rama `feat/backend-api`. Runner: `go -C apps/api test ./...`. Verificación func
 
 - **L7** — Hallazgo (2026-12-03). `packages/contracts/scripts/check-api.ts` comprobaba el 405 con un `POST /api/v1/products`; con el endpoint ya existente eso habría creado un producto en la API viva. La comprobación pasa a `PUT` y se añaden dos sondas que no tocan el store (415 sin cuerpo JSON y 400 con `{}`), más una validación local de `newProductSchema`.
 
+- **L8** — Commits (2026-12-03). `4072611` (`feat(catalog): describe the product creation body`: T1, T2, T6) y `c5a5606` (`feat(api): serve POST for products and categories`: T3, T4, T5, T7).
+
