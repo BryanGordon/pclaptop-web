@@ -17,7 +17,7 @@ func TestNewProductBuildsTheEntity(t *testing.T) {
 		Category: "equipos",
 		Price:    Price{Amount: 1450, Currency: "USD"},
 		Specs:    []string{"AMD Ryzen 7 7435HS"},
-		Image:    Image{URL: "/media/pcs/tuf.webp", Alt: "Laptop Asus TUF A15"},
+		Image:    NewImage{URL: "/media/pcs/tuf.webp", Alt: "Laptop Asus TUF A15"},
 		Tags:     &Tags{Brand: "asus", Storage: []string{"512gb"}},
 		OnOffer:  true,
 	}

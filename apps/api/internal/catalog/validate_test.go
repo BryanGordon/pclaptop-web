@@ -22,6 +22,8 @@ func validCategory() Category {
 	return Category{Slug: "equipos", Label: "Equipos", Description: "Laptops y desktops."}
 }
 
+func intPtr(value int) *int { return &value }
+
 func TestProductValidate(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -45,7 +47,10 @@ func TestProductValidate(t *testing.T) {
 		{name: "empty spec entry", mutate: func(p *Product) { p.Specs = []string{"8GB RAM", " "} }, wantSub: "/specs/1"},
 		{name: "missing image url", mutate: func(p *Product) { p.Image.URL = "" }, wantSub: "/image/url"},
 		{name: "missing image alt", mutate: func(p *Product) { p.Image.Alt = "" }, wantSub: "/image/alt"},
-		{name: "negative image width", mutate: func(p *Product) { p.Image.Width = -10 }, wantSub: "/image/width"},
+		{name: "negative image width", mutate: func(p *Product) { p.Image.Width = intPtr(-10) }, wantSub: "/image/width"},
+		{name: "zero image width is not a size", mutate: func(p *Product) { p.Image.Width = intPtr(0) }, wantSub: "/image/width"},
+		{name: "null image width means blank", mutate: func(p *Product) { p.Image.Width = nil }},
+		{name: "reported image width", mutate: func(p *Product) { p.Image.Width = intPtr(1024) }},
 		{name: "missing createdAt", mutate: func(p *Product) { p.CreatedAt = time.Time{} }, wantSub: "createdAt"},
 		{name: "valid with tags", mutate: func(p *Product) {
 			p.Tags = &Tags{Brand: "asus", CPU: "amd", GPUSeries: "30", RAM: "8", Storage: []string{"512gb"}}

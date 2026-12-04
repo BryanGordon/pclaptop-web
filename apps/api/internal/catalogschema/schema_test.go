@@ -37,6 +37,29 @@ func TestValidateProduct(t *testing.T) {
 		{name: "valid", doc: validProduct},
 		{name: "valid with zero amount", doc: strings.Replace(validProduct, `"amount": 1450`, `"amount": 0`, 1)},
 		{
+			name: "image dimensions are optional",
+			doc:  strings.Replace(validProduct, `"alt": "Laptop Asus TUF A15"`, `"alt": "Laptop Asus TUF A15", "width": 1024, "height": 768`, 1),
+		},
+		{
+			name: "image dimensions accept null",
+			doc:  strings.Replace(validProduct, `"alt": "Laptop Asus TUF A15"`, `"alt": "Laptop Asus TUF A15", "width": null, "height": null`, 1),
+		},
+		{
+			name: "zero image width is not a size",
+			doc:  strings.Replace(validProduct, `"alt": "Laptop Asus TUF A15"`, `"alt": "Laptop Asus TUF A15", "width": 0`, 1),
+			want: "/image/width",
+		},
+		{
+			name: "negative zero image width is not a size",
+			doc:  strings.Replace(validProduct, `"alt": "Laptop Asus TUF A15"`, `"alt": "Laptop Asus TUF A15", "width": -0`, 1),
+			want: "/image/width",
+		},
+		{
+			name: "negative image height",
+			doc:  strings.Replace(validProduct, `"alt": "Laptop Asus TUF A15"`, `"alt": "Laptop Asus TUF A15", "height": -5`, 1),
+			want: "/image/height",
+		},
+		{
 			name: "missing model",
 			doc:  strings.Replace(validProduct, `"model": "Asus TUF A15",`, "", 1),
 			want: "model",
@@ -293,6 +316,11 @@ func TestValidateNewProduct(t *testing.T) {
 			doc:  strings.Replace(validNewProduct, `"8GB RAM"`, `"  "`, 1),
 			want: "/specs/1",
 		},
+		{
+			name: "image dimensions are not the client's to send",
+			doc:  strings.Replace(validNewProduct, `"image": {"url": "/media/pcs/tuf.webp", "alt": "Laptop Asus TUF A15"}`, `"image": {"url": "/media/pcs/tuf.webp", "alt": "Laptop Asus TUF A15", "width": 1024}`, 1),
+			want: "width",
+		},
 	}
 
 	for _, tt := range tests {
@@ -314,11 +342,12 @@ func TestValidateNewProduct(t *testing.T) {
 	}
 }
 
-// TestProductInputIsTheEntityMinusCreatedAt keeps the two documents in step:
-// the request body is the entity with only the server-stamped fields removed.
-// Adding a field to one struct and forgetting the other fails here instead of
-// letting the published contract drift.
-func TestProductInputIsTheEntityMinusCreatedAt(t *testing.T) {
+// TestProductInputIsTheEntityMinusServerOwnedFields keeps the two documents in
+// step: the request body is the entity with only the fields the server owns
+// removed (the creation date and the image dimensions). Adding a field to one
+// struct and forgetting the other fails here instead of letting the published
+// contract drift.
+func TestProductInputIsTheEntityMinusServerOwnedFields(t *testing.T) {
 	entity := definitionProperties(t, ProductSchema(), "Product")
 	input := definitionProperties(t, ProductInputSchema(), "NewProduct")
 
@@ -326,9 +355,23 @@ func TestProductInputIsTheEntityMinusCreatedAt(t *testing.T) {
 		t.Fatal("the input schema must not accept createdAt")
 	}
 	delete(entity, "createdAt")
+	delete(entity, "image")
+	delete(input, "image")
 
 	if !reflect.DeepEqual(entity, input) {
 		t.Fatalf("input fields differ from the entity:\n entity: %v\n input:  %v", sortedKeys(entity), sortedKeys(input))
+	}
+
+	entityImage := definitionProperties(t, ProductSchema(), "Image")
+	inputImage := definitionProperties(t, ProductInputSchema(), "NewImage")
+	for _, field := range []string{"width", "height"} {
+		if _, ok := inputImage[field]; ok {
+			t.Fatalf("the input image must not accept %s", field)
+		}
+		delete(entityImage, field)
+	}
+	if !reflect.DeepEqual(entityImage, inputImage) {
+		t.Fatalf("input image fields differ from the entity:\n entity: %v\n input:  %v", sortedKeys(entityImage), sortedKeys(inputImage))
 	}
 }
 

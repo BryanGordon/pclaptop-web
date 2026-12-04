@@ -129,17 +129,21 @@ with its new URL.
 
 - `Content-Type: application/json` is required (`415 unsupported_media_type`
   otherwise) and the body is capped at 1 MiB (`413 payload_too_large`).
-- The product body is the resource without `createdAt`: the server stamps it from
-  its own clock, which is what makes `?new=true` honest for created records.
-  Sending `createdAt` is a `400 invalid_body`, not a field that gets ignored.
+- The product body is the resource without the fields the server owns:
+  `createdAt` (stamped from the server clock, which is what makes `?new=true`
+  honest for created records) and the image dimensions (`width` and `height`).
+  Sending any of them is a `400 invalid_body`, not a field that gets ignored.
+  The stored image keeps `width`/`height` as optional positive pixel counts:
+  omitted or `null` means "unknown" and the client sizes the box, while `0`,
+  `-0` and negative numbers are rejected.
 - The category body is the resource itself:
   `{ "slug", "label", "description"?, "sortOrder"? }`.
 - The same schema that guards the files validates the body, and the catalogue
   rules then run against the stored data: the category must exist and every tag
   must be declared in `filters.json`, otherwise `400 invalid_body`.
 - `slug` is required and unique: a duplicate answers `409 conflict` with `the
-  slug is already taken`, and the server never invents suffixes. The message does
-  not echo the slug back; the taken value is logged on the server.
+  resource already exists`, and the server never invents suffixes. The message
+  names neither the field nor the taken value; both are logged on the server.
 - An `invalid_body` message is deliberately terse: it says which contract the body
   did not match and nothing else. The schema knows the missing fields, the patterns
   and the properties it rejects; echoing that back would hand a client a map of the

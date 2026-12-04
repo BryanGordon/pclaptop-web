@@ -20,12 +20,17 @@ import (
 
 // Image is a picture the storefront renders. Width and Height are optional
 // because a URL-only source (a CMS media field, a CDN) cannot always report
-// them, and the client can size the box on its own.
+// them, and the client can size the box on its own. When they are present they
+// are a positive pixel count: nil means "unknown", and zero is not a size.
+//
+// The client never chooses them: a wrong value distorts the storefront, so the
+// create body carries only the URL and its alt text and the server (or the
+// media step that lands with the CMS) fills the dimensions.
 type Image struct {
 	URL    string `json:"url" jsonschema:"required,pattern=\\S"`
 	Alt    string `json:"alt" jsonschema:"required,pattern=\\S"`
-	Width  int    `json:"width,omitempty" jsonschema:"minimum=0"`
-	Height int    `json:"height,omitempty" jsonschema:"minimum=0"`
+	Width  *int   `json:"width,omitempty" jsonschema:"nullable,exclusiveMinimum=0"`
+	Height *int   `json:"height,omitempty" jsonschema:"nullable,exclusiveMinimum=0"`
 }
 
 // Price carries the amount next to its currency, so adding a second currency

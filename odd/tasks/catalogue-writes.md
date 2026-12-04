@@ -7,12 +7,13 @@ Rama `feat/backend-api`. Runner: `go -C apps/api test ./...`. Verificación func
 - **S1** — «Bien entonces pasemos a realizar los metodos POST.»: `POST /api/v1/products` crea un producto y responde `201` con `{ "data": Product }` y `Location: /api/v1/products/<slug>`.
 - **S2** — «Productos y categorías»: `POST /api/v1/categories` hace lo mismo con `Category` (mismo cuerpo que el recurso, `Location: /api/v1/categories/<slug>`).
 - **S3** — «En los JSON del disco»: lo creado se persiste en `data/*.json` con escritura atómica (temporal + rename), un mutex serializa las escrituras y el snapshot en memoria se actualiza solo después de que el fichero esté escrito. Si la escritura falla, memoria y respuesta no cambian.
-- **S4** — «El cliente lo envía» (slug): el cuerpo lleva `slug`, obligatorio, con el patrón de slug. Un slug ya existente responde `409 conflict` con «the slug is already taken»: el mensaje no repite el slug, ese valor va al log del servidor. El servidor no inventa sufijos.
+- **S4** — «El cliente lo envía» (slug): el cuerpo lleva `slug`, obligatorio, con el patrón de slug. Un slug ya existente responde `409 conflict` con «the resource already exists»: el mensaje no nombra el campo ni el valor ocupado, ambos van al log del servidor. El servidor no inventa sufijos.
 - **S5** — `createdAt` no forma parte del cuerpo: lo sella el servidor con el reloj inyectable. Así `new` empieza a ser real para lo creado.
 - **S6** — Validación: el cuerpo se valida contra el schema de entrada (campos obligatorios, patrones, `storage` no vacío), y el catálogo contra sus reglas (la categoría existe, las tags están en `filters.json`). Fallo → `400 invalid_body`; duplicado → `409 conflict`; `Content-Type` que no es `application/json` → `415 unsupported_media_type`; cuerpo por encima del límite → `413 payload_too_large`. El mensaje de un `invalid_body` de cuerpo es una frase fija («the body does not match the product contract» / «…category contract»): no nombra campos, patrones, propiedades ni reglas, porque eso describe cómo está construida la validación; el detalle va al log del servidor. Los errores de las reglas del catálogo nombran el valor ofensor (`category "x" does not exist`, `brand "y" is not a declared value`), nunca el vocabulario ni el mecanismo detrás.
 - **S7** — «No hace falta auth en esta fase del proyecto, implementaremos el auth cuando lleguemos al CMS.»: los POST no llevan autenticación. Se documenta como deuda explícita: el puerto de escritura no debe exponerse fuera de local hasta que exista auth.
 - **S8** — Contrato: el schema de entrada se genera desde los structs (`product-input.schema.json`) y el zod lo publica; el enum de códigos de error del contrato incluye los que usa la API.
 - **S9** — Solo POST. `PUT`, `PATCH` y `DELETE` quedan fuera de esta fase y el router los rechaza con `405`.
+- **S10** — «tambien te dije que teniamos que evitar que el usuario ingrese de manera manual» (width/height de `image`): las dimensiones son del servidor, no del cuerpo. El cuerpo de `POST /products` solo lleva `image.url` e `image.alt`; enviar `width` o `height` es `400 invalid_body`. En la entidad almacenada son opcionales y anulables: ausente o `null` significa «desconocido» y el cliente dimensiona la caja; si vienen, son enteros positivos, así que `0`, `-0` y negativos se rechazan.
 
 ## Tasks
 
@@ -26,7 +27,8 @@ Rama `feat/backend-api`. Runner: `go -C apps/api test ./...`. Verificación func
 | T6 | Contrato zod: schema de entrada y enum de códigos | S8 | inline | hecho |
 | T7 | Documentación | S7, S8 | inline | hecho |
 | T8 | Mensajes de error sin detalle interno (frase fija + detalle al log) | S6 | inline | hecho |
-| T9 | El 409 no repite el slug: frase fija + detalle al log | S4 | inline | hecho |
+| T9 | El 409 no nombra el campo ni el valor: frase fija + detalle al log | S4 | inline | hecho |
+| T10 | `image.width`/`height`: fuera del cuerpo, opcionales/anulables y positivos en la entidad | S10 | inline | hecho |
 
 ## Log
 
@@ -52,5 +54,10 @@ Rama `feat/backend-api`. Runner: `go -C apps/api test ./...`. Verificación func
 
 - **L11** — Corrección (user, verbatim, 2026-12-03): «Perfecto, me olvide de mencionartelo pero tambien pasa con los 409 conflict, muestra demasiada informacion sobre el slug y el valor que ya existe, solucionalo de la misma forma,»
 
-- **L12** — Conflicto (2026-12-03, T9). El `409` deja de reenviar `slug "x" already exists`: `writeCreateError` registra el motivo con `s.log.Warn` y responde «the slug is already taken». El motivo del `store.ConflictError` pasa a ser detalle de operador (documentado en `store.go`); el `InvalidError` sigue siendo texto para el cliente. `TestConflictKeepsTheSlugOutOfTheMessage` fija que el cuerpo no contiene el slug y que el log sí.
+- **L12** — Conflicto (2026-12-03, T9). El `409` deja de reenviar `slug "x" already exists`: `writeCreateError` registra el motivo con `s.log.Warn` y responde «the slug is already taken». El motivo del `store.ConflictError` pasa a ser detalle de operador (documentado en `store.go`); el `InvalidError` sigue siendo texto para el cliente. `TestConflictKeepsTheSlugOutOfTheMessage` fija que el cuerpo no contiene el slug y que el log sí. Commit `f2c5b4e`.
+
+- **L13** — Corrección (user, verbatim, 2026-12-03): «Mejor pero sigue mencionando al slug, haz que muestre el error pero sin mencionar la parte que se compromete.
+En la propiedad de image existen los valores de width y height como habiamos acordado pero tambien te dije que teniamos que evitar que el usuario ingrese de manera manual porque podria llegar a romper el front cuando se consuma y eso es un problema. Esos campos tambien podrian recibir los valores de nil para dejarlos en blanco porque ahora le estamos obligando a poner 0. Ademas en esos mismos campos aceptan valores de -0.»
+
+- **L14** — Conflicto e imagen (2026-12-03, T9/T10). El `409` responde «the resource already exists»: ni el campo ni el valor. `Image.Width`/`Height` pasan a `*int` con `nullable,exclusiveMinimum=0`; el cuerpo usa un `NewImage` propio con solo `url` y `alt`, y `NewProduct.Product()` deja las dimensiones en nil. `schemagen.nullableAsAnyOf` convierte el `oneOf` del tag `nullable` en `anyOf` para que el contrato genere `z.union([z.number().int().gt(0), z.null()])` en vez de un refinamiento sin tipo. Tests: `TestValidateProduct` cubre dimensiones opcionales, `null`, `0`, `-0` y negativas; `TestValidateNewProduct` cubre `width` en el cuerpo; `TestProductInputIsTheEntityMinusServerOwnedFields` compara entidad e input (incluida la definición de la imagen). Verificación en vivo: POST sin dimensiones → `201` y el registro guardado no las lleva; `width` en el cuerpo → `400` genérico; duplicado → `409` «the resource already exists»; cargador con `"width": null` → arranca, con `"width": 0` → se niega a arrancar. `pnpm gen:check`, `pnpm contracts:typecheck`, `pnpm check` y `pnpm contracts:check` limpios.
 

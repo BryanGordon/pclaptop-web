@@ -35,6 +35,9 @@ func Generate() (map[string][]byte, error) {
 	if err := requireStorageRules(product, "Tags"); err != nil {
 		return nil, fmt.Errorf("product schema: %w", err)
 	}
+	if err := nullableAsAnyOf(product, "Image", "width", "height"); err != nil {
+		return nil, fmt.Errorf("product schema: %w", err)
+	}
 
 	input, err := document(&catalog.NewProduct{})
 	if err != nil {
@@ -108,6 +111,27 @@ func requireNonEmptySpecs(schema *jsonschema.Schema, definition string) error {
 		return fmt.Errorf("no specs property on the generated %s", definition)
 	}
 	specs.Items = &jsonschema.Schema{Type: "string", Pattern: `\S`}
+	return nil
+}
+
+// nullableAsAnyOf rewrites the `oneOf` that a `nullable` tag produces into
+// `anyOf`. Both accept the value or null — the branches cannot overlap — but the
+// contract generator turns `anyOf` into a typed union and `oneOf` into an
+// untyped refinement, which would erase the number type from the published
+// client. It fails instead of silently leaving a field untyped.
+func nullableAsAnyOf(schema *jsonschema.Schema, definition string, fields ...string) error {
+	definitionSchema, ok := schema.Definitions[definition]
+	if !ok || definitionSchema.Properties == nil {
+		return fmt.Errorf("no %s definition in the generated schema", definition)
+	}
+	for _, field := range fields {
+		property, ok := definitionSchema.Properties.Get(field)
+		if !ok || property == nil || len(property.OneOf) == 0 {
+			return fmt.Errorf("%s.%s is not the nullable property the schema expected", definition, field)
+		}
+		property.AnyOf = property.OneOf
+		property.OneOf = nil
+	}
 	return nil
 }
 
