@@ -289,6 +289,34 @@ func TestConflictKeepsTheSlugOutOfTheMessage(t *testing.T) {
 	}
 }
 
+// TestCreateProductRejectsClientImageDimensions pins S10 at the public
+// interface: the body carries only image.url and image.alt, and a rejected
+// property never shows up in the message.
+func TestCreateProductRejectsClientImageDimensions(t *testing.T) {
+	for _, field := range []string{"width", "height"} {
+		t.Run(field, func(t *testing.T) {
+			body := strings.Replace(newProductBody,
+				`"image": {"url": "/media/monitores/m.webp", "alt": "Monitor 27"}`,
+				`"image": {"url": "/media/monitores/m.webp", "alt": "Monitor 27", "`+field+`": 1024}`,
+				1)
+			st := seededStore()
+			rec := doBody(t, newTestHandler(st), http.MethodPost, "/api/v1/products", "application/json", body)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+			}
+			if got := decodeBody[errorEnvelope](t, rec).Error.Message; got != "the body does not match the product contract" {
+				t.Fatalf("unexpected message %q", got)
+			}
+			if strings.Contains(rec.Body.String(), field) {
+				t.Fatalf("the message must not name the rejected property: %s", rec.Body.String())
+			}
+			if st.lastProduct.Slug != "" {
+				t.Fatal("a rejected body must not reach the store")
+			}
+		})
+	}
+}
+
 func TestCreateProductRejectsAQueryString(t *testing.T) {
 	rec := doBody(t, newTestHandler(seededStore()), http.MethodPost, "/api/v1/products?x=y", "application/json", newProductBody)
 	assertInvalidQuery(t, rec)
