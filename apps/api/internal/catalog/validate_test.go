@@ -97,7 +97,6 @@ func TestCategoryValidate(t *testing.T) {
 		{name: "empty slug", mutate: func(c *Category) { c.Slug = "" }, wantSub: "slug"},
 		{name: "slug with capitals", mutate: func(c *Category) { c.Slug = "Equipos" }, wantSub: "slug"},
 		{name: "empty label", mutate: func(c *Category) { c.Label = "  " }, wantSub: "label"},
-		{name: "negative sort order", mutate: func(c *Category) { c.SortOrder = -1 }, wantSub: "sortOrder"},
 	}
 
 	for _, tt := range tests {

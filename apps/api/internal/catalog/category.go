@@ -18,8 +18,6 @@ type Category struct {
 	// tags are: a category can exist before its media does, and the CMS is what
 	// guarantees a published category has one.
 	Image *Image `json:"image,omitempty"`
-	// SortOrder places the category in menus; zero means "unset".
-	SortOrder int `json:"sortOrder,omitempty" jsonschema:"minimum=0"`
 }
 
 // Validate reports the first rule the category breaks, delegating to the

@@ -242,7 +242,7 @@ func TestCreateProductSerializesConcurrentCreates(t *testing.T) {
 func TestCreateCategoryPersistsAndRejectsDuplicateSlug(t *testing.T) {
 	dir, s := loadValidIn(t)
 	ctx := context.Background()
-	category := catalog.Category{Slug: "sillas", Label: "Sillas", SortOrder: 3}
+	category := catalog.Category{Slug: "sillas", Label: "Sillas"}
 
 	if _, err := s.CreateCategory(ctx, category); err != nil {
 		t.Fatalf("CreateCategory: %v", err)

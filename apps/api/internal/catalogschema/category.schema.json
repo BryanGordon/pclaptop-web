@@ -17,10 +17,6 @@
         },
         "image": {
           "$ref": "#/$defs/Image"
-        },
-        "sortOrder": {
-          "type": "integer",
-          "minimum": 0
         }
       },
       "additionalProperties": false,

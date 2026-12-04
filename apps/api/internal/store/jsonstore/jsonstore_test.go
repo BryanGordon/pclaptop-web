@@ -17,7 +17,7 @@ import (
 
 const validCategories = `[
   {"slug": "equipos", "label": "Equipos", "description": "Laptops y desktops."},
-  {"slug": "monitores", "label": "Monitores", "sortOrder": 2}
+  {"slug": "monitores", "label": "Monitores"}
 ]`
 
 const validFilters = `{
@@ -280,7 +280,7 @@ func TestGetCategory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCategory: %v", err)
 	}
-	if c.Label != "Monitores" || c.SortOrder != 2 {
+	if c.Label != "Monitores" {
 		t.Fatalf("unexpected category: %+v", c)
 	}
 

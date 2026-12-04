@@ -26,7 +26,7 @@ const newProductBody = `{
   "tags": {"brand": "lg"}
 }`
 
-const newCategoryBody = `{"slug": "sillas", "label": "Sillas", "sortOrder": 3}`
+const newCategoryBody = `{"slug": "sillas", "label": "Sillas"}`
 
 // clockedHandler builds the API around a fixed clock so a test can assert the
 // exact date the server stamps on a created product.
@@ -357,6 +357,13 @@ func TestCreateCategory(t *testing.T) {
 	// An incomplete image is a client error like any other field.
 	bad := `{"slug": "sillas", "label": "Sillas", "image": {"url": "/media/sillas.webp"}}`
 	rec = doBody(t, newTestHandler(seededStore()), http.MethodPost, "/api/v1/categories", "application/json", bad)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", rec.Code)
+	}
+
+	// sortOrder is gone from the resource, so the body cannot carry it either.
+	withSortOrder := `{"slug": "sillas", "label": "Sillas", "sortOrder": 3}`
+	rec = doBody(t, newTestHandler(seededStore()), http.MethodPost, "/api/v1/categories", "application/json", withSortOrder)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", rec.Code)
 	}

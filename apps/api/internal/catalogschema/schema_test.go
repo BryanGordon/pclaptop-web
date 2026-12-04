@@ -24,8 +24,7 @@ const validProduct = `{
 const validCategory = `{
   "slug": "monitores",
   "label": "Monitores",
-  "description": "Pantallas de escritorio.",
-  "sortOrder": 2
+  "description": "Pantallas de escritorio."
 }`
 
 func TestValidateProduct(t *testing.T) {
@@ -222,9 +221,9 @@ func TestValidateCategory(t *testing.T) {
 			want: "/label",
 		},
 		{
-			name: "negative sort order",
-			doc:  strings.Replace(validCategory, `"sortOrder": 2`, `"sortOrder": -1`, 1),
-			want: "/sortOrder",
+			name: "sortOrder is not part of the contract",
+			doc:  strings.Replace(validCategory, `"description": "Pantallas de escritorio."`, `"description": "Pantallas de escritorio.", "sortOrder": 2`, 1),
+			want: "sortOrder",
 		},
 		{
 			name: "valid with an image",
