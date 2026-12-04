@@ -52,9 +52,9 @@ func New(st store.Store, cfg Config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", s.health)
 	mux.HandleFunc("/api/v1/products", s.products)
-	mux.HandleFunc("/api/v1/products/{slug}", s.getProduct)
+	mux.HandleFunc("/api/v1/products/{slug}", s.productItem)
 	mux.HandleFunc("/api/v1/categories", s.categories)
-	mux.HandleFunc("/api/v1/categories/{slug}", s.getCategory)
+	mux.HandleFunc("/api/v1/categories/{slug}", s.categoryItem)
 	mux.HandleFunc("/", s.notFound)
 
 	// CORS is outermost: its headers must reach the browser even when a deeper

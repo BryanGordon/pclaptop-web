@@ -22,9 +22,11 @@ import (
 // (wrapped or not) so the HTTP layer can answer 404 without inspecting strings.
 var ErrNotFound = errors.New("not found")
 
-// ErrConflict reports that a create would duplicate a record the store already
-// has. The adapter decides what its key is (the slug here), so two concurrent
-// creates cannot both succeed.
+// ErrConflict reports that a write conflicts with the catalogue's current state:
+// a create would duplicate a record the store already has, or a delete would
+// leave another record pointing at what it removes. The adapter decides what its
+// key is (the slug here), so two concurrent creates cannot both succeed and a
+// category cannot disappear from under its products.
 var ErrConflict = errors.New("conflict")
 
 // ErrInvalid reports that a create breaks a catalogue rule that needs the rest
@@ -33,7 +35,7 @@ var ErrConflict = errors.New("conflict")
 // the domain, this one belongs to the store because it depends on its contents.
 var ErrInvalid = errors.New("invalid")
 
-// ConflictError and InvalidError carry the reason a create was rejected. They
+// ConflictError and InvalidError carry the reason a write was rejected. They
 // unwrap to their sentinel, so errors.Is keeps classifying while err.Error()
 // stays one sentence.
 //
@@ -107,4 +109,17 @@ type Store interface {
 	// CreateCategory stores a category and returns it as stored. It returns
 	// ErrConflict when the slug is taken.
 	CreateCategory(ctx context.Context, category catalog.Category) (catalog.Category, error)
+
+	// DeleteProduct removes one product by slug and rewrites products.json
+	// before the removal becomes visible. It returns ErrNotFound when the slug
+	// does not exist. A failed write leaves the catalogue as it was.
+	DeleteProduct(ctx context.Context, slug string) error
+	// DeleteCategory removes one category by slug and rewrites categories.json
+	// before the removal becomes visible. It returns ErrNotFound when the slug
+	// does not exist and ErrConflict (wrapped, with an operator-facing reason)
+	// when a product still points at it: removing it would leave products.json
+	// referencing a category that no longer exists, and the loader rejects that
+	// catalogue on the next start. The caller has to delete or move those
+	// products first.
+	DeleteCategory(ctx context.Context, slug string) error
 }

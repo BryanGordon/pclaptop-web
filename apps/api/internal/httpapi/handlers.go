@@ -64,11 +64,21 @@ func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// productItem serves one product: GET reads it, DELETE removes it. Any other
+// verb gets the contract envelope naming the ones the route accepts.
+func (s *Server) productItem(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		s.getProduct(w, r)
+	case http.MethodDelete:
+		s.deleteProduct(w, r)
+	default:
+		allowMethods(w, http.MethodGet, http.MethodDelete)
+	}
+}
+
 // getProduct serves one product by slug.
 func (s *Server) getProduct(w http.ResponseWriter, r *http.Request) {
-	if !allowGet(w, r) {
-		return
-	}
 	slug := r.PathValue("slug")
 	product, err := s.store.GetProduct(r.Context(), slug)
 	if errors.Is(err, store.ErrNotFound) {
@@ -113,11 +123,20 @@ func (s *Server) listCategories(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// categoryItem serves one category: GET reads it, DELETE removes it.
+func (s *Server) categoryItem(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		s.getCategory(w, r)
+	case http.MethodDelete:
+		s.deleteCategory(w, r)
+	default:
+		allowMethods(w, http.MethodGet, http.MethodDelete)
+	}
+}
+
 // getCategory serves one category by slug.
 func (s *Server) getCategory(w http.ResponseWriter, r *http.Request) {
-	if !allowGet(w, r) {
-		return
-	}
 	slug := r.PathValue("slug")
 	category, err := s.store.GetCategory(r.Context(), slug)
 	if errors.Is(err, store.ErrNotFound) {

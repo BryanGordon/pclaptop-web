@@ -362,6 +362,84 @@ func (s *Store) CreateCategory(_ context.Context, category catalog.Category) (ca
 	return category, nil
 }
 
+// DeleteProduct removes one product and rewrites products.json before the
+// removal becomes visible. The index is rebuilt because every position after the
+// removed one shifts; keeping the old map would make GetProduct return the wrong
+// record. A failed write leaves the catalogue as it was.
+func (s *Store) DeleteProduct(_ context.Context, slug string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	i, ok := s.productIndex[slug]
+	if !ok {
+		return store.ErrNotFound
+	}
+
+	next := make([]catalog.Product, 0, len(s.products)-1)
+	next = append(next, s.products[:i]...)
+	next = append(next, s.products[i+1:]...)
+	if err := s.write(productsFile, next); err != nil {
+		return err
+	}
+	s.products = next
+	s.reindexProducts()
+	return nil
+}
+
+// DeleteCategory removes one category and rewrites categories.json before the
+// removal becomes visible. A category a product still points at is a conflict:
+// deleting it would leave products.json referencing a category that no longer
+// exists, and the loader rejects that catalogue on the next start. The client has
+// to delete or move those products first.
+func (s *Store) DeleteCategory(_ context.Context, slug string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	i, ok := s.categoryIndex[slug]
+	if !ok {
+		return store.ErrNotFound
+	}
+	referencing := 0
+	for _, p := range s.products {
+		if p.Category == slug {
+			referencing++
+		}
+	}
+	if referencing == 1 {
+		return store.ConflictError{Reason: fmt.Sprintf("category %q still has 1 product", slug)}
+	}
+	if referencing > 1 {
+		return store.ConflictError{Reason: fmt.Sprintf("category %q still has %d products", slug, referencing)}
+	}
+
+	next := make([]catalog.Category, 0, len(s.categories)-1)
+	next = append(next, s.categories[:i]...)
+	next = append(next, s.categories[i+1:]...)
+	if err := s.write(categoriesFile, next); err != nil {
+		return err
+	}
+
+	s.categories = next
+	s.reindexCategories()
+	return nil
+}
+
+// reindexProducts rebuilds the slug index after a removal shifts positions.
+func (s *Store) reindexProducts() {
+	s.productIndex = make(map[string]int, len(s.products))
+	for i, p := range s.products {
+		s.productIndex[p.Slug] = i
+	}
+}
+
+// reindexCategories does the same for the category index.
+func (s *Store) reindexCategories() {
+	s.categoryIndex = make(map[string]int, len(s.categories))
+	for i, c := range s.categories {
+		s.categoryIndex[c.Slug] = i
+	}
+}
+
 // write replaces one catalogue file atomically. The document goes to a temporary
 // file in the same directory, because a rename is only atomic within one
 // filesystem, is flushed to disk and then renamed over the original: a crash

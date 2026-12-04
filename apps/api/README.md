@@ -81,9 +81,11 @@ survive a test run.
 | `GET` | `/api/v1/products` (filters below) | `{ "data": [Product], "meta": { "count": n } }` |
 | `POST` | `/api/v1/products` (body below) | `201`, `{ "data": Product }` + `Location` |
 | `GET` | `/api/v1/products/{slug}` | `{ "data": Product }` |
+| `DELETE` | `/api/v1/products/{slug}` | `204`, no body |
 | `GET` | `/api/v1/categories` | `{ "data": [Category], "meta": { "count": n } }` |
 | `POST` | `/api/v1/categories` (body below) | `201`, `{ "data": Category }` + `Location` |
 | `GET` | `/api/v1/categories/{slug}` | `{ "data": Category }` |
+| `DELETE` | `/api/v1/categories/{slug}` | `204`, no body; `409` while products point at it |
 
 The query string is part of the contract, not decoration. `/api/v1/products`
 accepts only these parameters, each at most once except the tag facets, which can
@@ -167,9 +169,9 @@ curl -i -X POST http://localhost:8080/api/v1/products \
   }'
 ```
 
-> **No authentication yet.** The create endpoints are open on purpose for this
+> **No authentication yet.** The write endpoints are open on purpose for this
 > phase: do not expose the port outside a trusted machine until auth lands with
-> the CMS. `POST` is the only write verb; `PUT`, `PATCH` and `DELETE` answer
+> the CMS. `POST` and `DELETE` are the write verbs; `PUT` and `PATCH` answer
 > `405`.
 
 The JSON adapter rewrites `products.json` or `categories.json` atomically — a
@@ -177,13 +179,30 @@ temporary file in the same directory, flushed and renamed over the original —
 and only then updates memory. A crash mid-write keeps the previous file, and a
 failed write leaves the catalogue as it was.
 
+## Deleting records
+
+`DELETE /api/v1/products/{slug}` and `DELETE /api/v1/categories/{slug}` remove one
+record and answer `204` with no body. A slug that does not exist is a `404
+not_found`, so a repeated delete tells the client the record was already gone
+instead of pretending it removed something.
+
+A category a product still points at is a `409 conflict` with `the resource is
+still in use`. Removing it would leave `products.json` referencing a category that
+no longer exists, and the loader rejects that catalogue on the next start, so the
+client has to delete or move those products first. The reason (which category,
+how many products) is logged on the server, never returned.
+
+```bash
+curl -i -X DELETE http://localhost:8080/api/v1/products/monitor-27
+```
+
 ## Data files
 
 `PCL_API_DATA_DIR` (default `./data`, relative to the process directory).
 Three optional files: `categories.json`, `products.json` and `filters.json`. The
-API rewrites `products.json` and `categories.json` when a record is created;
-`filters.json` is only read, because its values are the vocabulary the create
-path validates against.
+API rewrites `products.json` and `categories.json` when a record is created or
+deleted; `filters.json` is only read, because its values are the vocabulary the
+create path validates against.
 
 | File | Shape |
 | --- | --- |
@@ -282,5 +301,7 @@ pnpm contracts:check   # validates the running API against the zod schemas
 - No sorting: the list keeps the store order. `sort`/`order` parameters are a
   later phase.
 - No authentication: the create endpoints are open until the CMS brings auth.
-- No `PUT`, `PATCH` or `DELETE`: records are created and read, not edited yet.
+- No `PUT` or `PATCH`: records are created, read and deleted, not edited yet.
+  `DELETE` of a category still referenced by a product answers `409`; delete or
+  move its products first.
 - No pagination.

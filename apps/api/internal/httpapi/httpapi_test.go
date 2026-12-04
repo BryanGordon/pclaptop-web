@@ -29,6 +29,7 @@ type fakeStore struct {
 	getErr        error
 	vocabularyErr error
 	createErr     error
+	deleteErr     error
 	panicNow      bool
 	lastFilter    store.ProductFilter
 	lastProduct   catalog.Product
@@ -124,6 +125,48 @@ func (f *fakeStore) CreateCategory(_ context.Context, category catalog.Category)
 	f.lastCategory = category
 	f.categories = append(f.categories, category)
 	return category, nil
+}
+
+func (f *fakeStore) DeleteProduct(_ context.Context, slug string) error {
+	if f.panicNow {
+		panic("boom")
+	}
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
+	for i, p := range f.products {
+		if p.Slug == slug {
+			f.products = append(f.products[:i], f.products[i+1:]...)
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}
+
+func (f *fakeStore) DeleteCategory(_ context.Context, slug string) error {
+	if f.panicNow {
+		panic("boom")
+	}
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
+	i := -1
+	for j, c := range f.categories {
+		if c.Slug == slug {
+			i = j
+			break
+		}
+	}
+	if i < 0 {
+		return store.ErrNotFound
+	}
+	for _, p := range f.products {
+		if p.Category == slug {
+			return store.ConflictError{Reason: "category " + slug + " still has products"}
+		}
+	}
+	f.categories = append(f.categories[:i], f.categories[i+1:]...)
+	return nil
 }
 
 func seededStore() *fakeStore {
@@ -352,13 +395,23 @@ func TestMethodNotAllowed(t *testing.T) {
 		}
 	})
 
-	t.Run("item only reads", func(t *testing.T) {
-		rec := do(t, newTestHandler(seededStore()), http.MethodDelete, "/api/v1/products/asus-tuf-a15", nil)
+	t.Run("item reads and deletes", func(t *testing.T) {
+		rec := do(t, newTestHandler(seededStore()), http.MethodPut, "/api/v1/products/asus-tuf-a15", nil)
 		if rec.Code != http.StatusMethodNotAllowed {
 			t.Fatalf("expected 405, got %d", rec.Code)
 		}
-		if got := rec.Header().Get("Allow"); got != "GET" {
-			t.Fatalf("expected an Allow: GET header, got %q", got)
+		if got := rec.Header().Get("Allow"); got != "GET, DELETE" {
+			t.Fatalf("expected an Allow: GET, DELETE header, got %q", got)
+		}
+	})
+
+	t.Run("collection does not delete", func(t *testing.T) {
+		rec := do(t, newTestHandler(seededStore()), http.MethodDelete, "/api/v1/products", nil)
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("expected 405, got %d", rec.Code)
+		}
+		if got := rec.Header().Get("Allow"); got != "GET, POST" {
+			t.Fatalf("expected an Allow: GET, POST header, got %q", got)
 		}
 	})
 }
@@ -415,8 +468,8 @@ func TestCORSPreflight(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d", rec.Code)
 	}
-	if got := rec.Header().Get("Access-Control-Allow-Methods"); !strings.Contains(got, "GET") || !strings.Contains(got, "POST") {
-		t.Fatalf("expected GET and POST in allow-methods, got %q", got)
+	if got := rec.Header().Get("Access-Control-Allow-Methods"); !strings.Contains(got, "GET") || !strings.Contains(got, "POST") || !strings.Contains(got, "DELETE") {
+		t.Fatalf("expected GET, POST and DELETE in allow-methods, got %q", got)
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != testOrigin {
 		t.Fatalf("expected the configured origin, got %q", got)
