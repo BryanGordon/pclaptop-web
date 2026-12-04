@@ -217,7 +217,7 @@ func TestCreateProductMapsStoreOutcomes(t *testing.T) {
 			storeErr:    store.ConflictError{Reason: `slug "monitor-27" already exists`},
 			wantStatus:  http.StatusConflict,
 			wantCode:    codeConflict,
-			wantMessage: "the slug is already taken",
+			wantMessage: "the resource already exists",
 		},
 		{
 			name:        "unknown category",
@@ -278,11 +278,11 @@ func TestConflictKeepsTheSlugOutOfTheMessage(t *testing.T) {
 		t.Fatalf("expected 409, got %d: %s", rec.Code, rec.Body.String())
 	}
 	envelope := decodeBody[errorEnvelope](t, rec)
-	if envelope.Error.Message != "the slug is already taken" {
+	if envelope.Error.Message != "the resource already exists" {
 		t.Fatalf("unexpected message %q", envelope.Error.Message)
 	}
-	if strings.Contains(rec.Body.String(), "monitor-27") {
-		t.Fatalf("the message must not echo the slug: %s", rec.Body.String())
+	if strings.Contains(rec.Body.String(), "slug") || strings.Contains(rec.Body.String(), "monitor-27") {
+		t.Fatalf("the message must not name the field or the taken value: %s", rec.Body.String())
 	}
 	if !strings.Contains(logs.String(), "monitor-27") {
 		t.Fatalf("the slug must reach the log, got %q", logs.String())

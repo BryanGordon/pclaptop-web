@@ -110,7 +110,7 @@ func (s *Server) writeCreateError(w http.ResponseWriter, r *http.Request, err er
 			"path", r.URL.Path,
 			"error", err,
 		)
-		writeError(w, http.StatusConflict, codeConflict, "the slug is already taken")
+		writeError(w, http.StatusConflict, codeConflict, "the resource already exists")
 	case errors.Is(err, store.ErrInvalid):
 		writeError(w, http.StatusBadRequest, codeInvalidBody, err.Error())
 	default:
