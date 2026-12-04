@@ -54,6 +54,9 @@ func Generate() (map[string][]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("category schema: %w", err)
 	}
+	if err := nullableAsAnyOf(category, "Image", "width", "height"); err != nil {
+		return nil, fmt.Errorf("category schema: %w", err)
+	}
 
 	productJSON, err := marshal(product)
 	if err != nil {

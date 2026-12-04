@@ -89,6 +89,11 @@ func TestCategoryValidate(t *testing.T) {
 	}{
 		{name: "valid", mutate: func(*Category) {}},
 		{name: "valid without description", mutate: func(c *Category) { c.Description = "" }},
+		{name: "valid with an image", mutate: func(c *Category) { c.Image = &Image{URL: "/media/m.webp", Alt: "Monitor"} }},
+		{name: "image without alt", mutate: func(c *Category) { c.Image = &Image{URL: "/media/m.webp"} }, wantSub: "/image/alt"},
+		{name: "negative image width", mutate: func(c *Category) {
+			c.Image = &Image{URL: "/media/m.webp", Alt: "Monitor", Width: intPtr(-1)}
+		}, wantSub: "/image/width"},
 		{name: "empty slug", mutate: func(c *Category) { c.Slug = "" }, wantSub: "slug"},
 		{name: "slug with capitals", mutate: func(c *Category) { c.Slug = "Equipos" }, wantSub: "slug"},
 		{name: "empty label", mutate: func(c *Category) { c.Label = "  " }, wantSub: "label"},

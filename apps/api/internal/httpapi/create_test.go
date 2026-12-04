@@ -342,9 +342,20 @@ func TestCreateCategory(t *testing.T) {
 		t.Fatalf("unexpected payload: %+v", body.Data)
 	}
 
-	// The body is the resource itself: a field the resource does not have is a
-	// client error here too.
-	bad := `{"slug": "sillas", "label": "Sillas", "image": {"url": "u", "alt": "a"}}`
+	// The body is the resource itself: the image the home tiles render is part
+	// of it, so a complete image is accepted and reaches the store.
+	withImage := `{"slug": "sillas", "label": "Sillas", "image": {"url": "/media/sillas.webp", "alt": "Sillas"}}`
+	st = seededStore()
+	rec = doBody(t, newTestHandler(st), http.MethodPost, "/api/v1/categories", "application/json", withImage)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if st.lastCategory.Image == nil || st.lastCategory.Image.URL != "/media/sillas.webp" {
+		t.Fatalf("the image did not reach the store: %+v", st.lastCategory)
+	}
+
+	// An incomplete image is a client error like any other field.
+	bad := `{"slug": "sillas", "label": "Sillas", "image": {"url": "/media/sillas.webp"}}`
 	rec = doBody(t, newTestHandler(seededStore()), http.MethodPost, "/api/v1/categories", "application/json", bad)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", rec.Code)

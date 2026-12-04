@@ -227,9 +227,13 @@ func TestValidateCategory(t *testing.T) {
 			want: "/sortOrder",
 		},
 		{
-			name: "image is not part of the contract",
+			name: "valid with an image",
 			doc:  strings.Replace(validCategory, `"label": "Monitores"`, `"label": "Monitores", "image": {"url": "/media/monitores/m.webp", "alt": "Monitor"}`, 1),
-			want: "image",
+		},
+		{
+			name: "image without alt",
+			doc:  strings.Replace(validCategory, `"label": "Monitores"`, `"label": "Monitores", "image": {"url": "/media/monitores/m.webp"}`, 1),
+			want: "alt",
 		},
 		{
 			name: "unknown field",

@@ -137,7 +137,9 @@ with its new URL.
   omitted or `null` means "unknown" and the client sizes the box, while `0`,
   `-0` and negative numbers are rejected.
 - The category body is the resource itself:
-  `{ "slug", "label", "description"?, "sortOrder"? }`.
+  `{ "slug", "label", "description"?, "image"?, "sortOrder"? }`. `image` is
+  optional and uses the same `url`/`alt` shape as a product image; it is what the
+  home tiles render, and the CMS is what guarantees a published category has one.
 - The same schema that guards the files validates the body, and the catalogue
   rules then run against the stored data: the category must exist and every tag
   must be declared in `filters.json`, otherwise `400 invalid_body`.
@@ -185,7 +187,7 @@ path validates against.
 
 | File | Shape |
 | --- | --- |
-| `categories.json` | `[{ "slug", "label", "description"?, "sortOrder"? }]` |
+| `categories.json` | `[{ "slug", "label", "description"?, "image"?, "sortOrder"? }]` |
 | `products.json` | `[{ "slug", "model", "category", "price", "specs", "image", "tags"?, "createdAt", "onOffer"?, "offerPrice"? }]` |
 | `filters.json` | `{ "brand"?: [slug], "cpu"?: [slug], "gpuSeries"?: [slug], "ram"?: [slug], "storage"?: [slug] }` |
 
