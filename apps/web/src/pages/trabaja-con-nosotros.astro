@@ -45,7 +45,10 @@ const stepLabel = (index: number) => String(index + 1).padStart(2, '0');
 				</div>
 			</header>
 
-			<form class="form">
+			<!-- No request yet: submitting only shows a local acknowledgement until
+			     the backend exists. The RUC file input is intentionally absent, so
+			     the form does not pretend to upload a document it would drop. -->
+			<form class="form" id="careers-form">
 				<div class="form__field">
 					<label class="form__label" for="careers-name">Nombre</label>
 					<input
@@ -53,13 +56,49 @@ const stepLabel = (index: number) => String(index + 1).padStart(2, '0');
 						id="careers-name"
 						name="name"
 						type="text"
-						autocomplete="name"
+						autocomplete="given-name"
 						required
 					/>
 				</div>
 
 				<div class="form__field">
-					<label class="form__label" for="careers-email">Correo</label>
+					<label class="form__label" for="careers-last-name">Apellido</label>
+					<input
+						class="form__control"
+						id="careers-last-name"
+						name="lastName"
+						type="text"
+						autocomplete="family-name"
+						required
+					/>
+				</div>
+
+				<div class="form__field form__field--full">
+					<label class="form__label" for="careers-legal-name">Razón social</label>
+					<input
+						class="form__control"
+						id="careers-legal-name"
+						name="legalName"
+						type="text"
+						autocomplete="organization"
+					/>
+				</div>
+
+				<div class="form__field">
+					<label class="form__label" for="careers-ruc">RUC</label>
+					<input
+						class="form__control"
+						id="careers-ruc"
+						name="ruc"
+						type="text"
+						inputmode="numeric"
+						autocomplete="off"
+						required
+					/>
+				</div>
+
+				<div class="form__field">
+					<label class="form__label" for="careers-email">Correo electrónico</label>
 					<input
 						class="form__control"
 						id="careers-email"
@@ -71,38 +110,77 @@ const stepLabel = (index: number) => String(index + 1).padStart(2, '0');
 				</div>
 
 				<div class="form__field">
-					<label class="form__label" for="careers-phone">
-						Teléfono <span class="form__optional">(opcional)</span>
-					</label>
+					<label class="form__label" for="careers-phone">Teléfono</label>
 					<input
 						class="form__control"
 						id="careers-phone"
 						name="phone"
 						type="tel"
 						autocomplete="tel"
-					/>
-				</div>
-
-				<div class="form__field">
-					<label class="form__label" for="careers-company">Empresa</label>
-					<input
-						class="form__control"
-						id="careers-company"
-						name="company"
-						type="text"
-						autocomplete="organization"
 						required
 					/>
 				</div>
 
+				<div class="form__field">
+					<label class="form__label" for="careers-city">Ciudad</label>
+					<input
+						class="form__control"
+						id="careers-city"
+						name="city"
+						type="text"
+						autocomplete="address-level2"
+					/>
+				</div>
+
 				<div class="form__actions">
-					<button class="btn btn--primary btn--night" type="button">Enviar registro</button>
+					<button class="btn btn--primary btn--night" type="submit">Enviar registro</button>
 					<p class="form__note">El envío se conecta cuando esté listo el backend.</p>
 				</div>
 			</form>
 		</section>
 	</div>
+
+	<dialog
+		class="success"
+		id="careers-success"
+		aria-labelledby="careers-success-title"
+		aria-describedby="careers-success-text"
+	>
+		<div class="success__panel">
+			<h2 class="success__title" id="careers-success-title">Registro enviado</h2>
+			<p class="success__text" id="careers-success-text">
+				Hemos recibido tus datos. Nuestro equipo revisará la información y se pondrá en
+				contacto contigo.
+			</p>
+			<button class="btn btn--primary btn--night" id="careers-success-close" type="button">Cerrar</button>
+		</div>
+	</dialog>
 </BaseLayout>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('#careers-form')
+  const dialog = document.querySelector<HTMLDialogElement>('#careers-success')
+  const closeButton = document.querySelector<HTMLButtonElement>('#careers-success-close')
+
+  if (form && dialog && closeButton) {
+    // The native validation runs before `submit`, so reaching this handler
+    // already means every required field is filled in.
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      dialog.showModal()
+    })
+
+    closeButton.addEventListener('click', () => dialog.close())
+
+    // Clicking the backdrop (the dialog element itself) also closes it.
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) dialog.close()
+    })
+
+    // A real submission would reset the form; mirror that after acknowledging.
+    dialog.addEventListener('close', () => form.reset())
+  }
+</script>
 
 <style>
 	.careers {
@@ -161,8 +239,46 @@ const stepLabel = (index: number) => String(index + 1).padStart(2, '0');
 	}
 
 	/* The shared field styles live in `global.css`; only the column layout is
-	   this page's own. */
+	   this page's own. Two columns keep the seven fields readable, and "Razón
+	   social" spans them because it is the longest label. */
 	.form {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	/* Success acknowledgement. Native <dialog> gives the focus trap and the
+	   Escape handling; only the surface and the backdrop are styled here. */
+	.success {
+		width: min(440px, calc(100% - 48px));
+		margin: auto;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--color-text);
+	}
+
+	.success::backdrop {
+		background-color: rgb(1 13 38 / 78%);
+		backdrop-filter: blur(4px);
+	}
+
+	.success__panel {
+		display: grid;
+		gap: 16px;
+		padding: 32px;
+		background-color: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-card);
+		box-shadow: var(--shadow-card);
+	}
+
+	.success__title {
+		color: var(--color-heading);
+		font-family: var(--font-display);
+		font-size: var(--text-xl);
+	}
+
+	.success__text {
+		color: var(--color-text-muted);
+		line-height: 1.6;
 	}
 </style>
