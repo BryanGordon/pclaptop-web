@@ -50,9 +50,11 @@ internal/catalog/*.go ──(cmd/gen-schema)──▶ internal/catalogschema/*.s
   drift apart.
 - `product.schema.json` describes the stored product and
   `product-input.schema.json` the `POST` body: the same document minus the fields
-  the server stamps (`createdAt`). A test compares both field sets, so adding a
-  field to one struct and forgetting the other fails the build instead of
-  drifting.
+  the server stamps (`createdAt`). `product-update.schema.json` and
+  `category-update.schema.json` describe the `PATCH` bodies: the editable subset,
+  all optional, with `minProperties: 1` so an empty patch is rejected. A test
+  compares the field sets, so adding a field to one struct and forgetting another
+  fails the build instead of drifting.
 - Only the rules a schema cannot express stay in Go (`internal/catalog/validate.go`):
   unique slugs, every product pointing at a declared category and every tag value
   declared in the filter vocabulary.
@@ -81,10 +83,12 @@ survive a test run.
 | `GET` | `/api/v1/products` (filters below) | `{ "data": [Product], "meta": { "count": n } }` |
 | `POST` | `/api/v1/products` (body below) | `201`, `{ "data": Product }` + `Location` |
 | `GET` | `/api/v1/products/{slug}` | `{ "data": Product }` |
+| `PATCH` | `/api/v1/products/{slug}` (body below) | `200`, `{ "data": Product }` |
 | `DELETE` | `/api/v1/products/{slug}` | `204`, no body |
 | `GET` | `/api/v1/categories` | `{ "data": [Category], "meta": { "count": n } }` |
 | `POST` | `/api/v1/categories` (body below) | `201`, `{ "data": Category }` + `Location` |
 | `GET` | `/api/v1/categories/{slug}` | `{ "data": Category }` |
+| `PATCH` | `/api/v1/categories/{slug}` (body below) | `200`, `{ "data": Category }` |
 | `DELETE` | `/api/v1/categories/{slug}` | `204`, no body; `409` while products point at it |
 
 The query string is part of the contract, not decoration. `/api/v1/products`
@@ -171,13 +175,56 @@ curl -i -X POST http://localhost:8080/api/v1/products \
 
 > **No authentication yet.** The write endpoints are open on purpose for this
 > phase: do not expose the port outside a trusted machine until auth lands with
-> the CMS. `POST` and `DELETE` are the write verbs; `PUT` and `PATCH` answer
+> the CMS. `POST`, `PATCH` and `DELETE` are the write verbs; `PUT` answers
 > `405`.
 
 The JSON adapter rewrites `products.json` or `categories.json` atomically — a
 temporary file in the same directory, flushed and renamed over the original —
 and only then updates memory. A crash mid-write keeps the previous file, and a
 failed write leaves the catalogue as it was.
+
+## Updating records
+
+`PATCH /api/v1/products/{slug}` and `PATCH /api/v1/categories/{slug}` edit one
+record and answer `200` with the resource as a later `GET` would return it. PATCH
+is partial: only the keys present in the body change, and every absent key keeps
+its stored value.
+
+- The product accepts `model`, `category`, `price.amount`, `specs`, `image`
+  (`url` and `alt`), `tags`, `onOffer` and `offerPrice`. The server-owned fields
+  are not editable: `slug` identifies the resource in the path, `price.currency`
+  is fixed at creation, `createdAt` is the server clock and the image dimensions
+  (`width`/`height`) come from the media step. Sending any of them is a
+  `400 invalid_body`, exactly like `POST`.
+- The category accepts `label`, `description` and `image` (`url` and `alt`).
+  `slug` is not editable and sending it is a `400 invalid_body`.
+- A `price` object in the body must carry `amount`; the stored `currency` never
+  changes. To clear an optional value, send `null`: `tags: null` and
+  `offerPrice: null` on a product, `image: null` on a category, and
+  `description: ""` clears the text. Replacing a product image keeps
+  `width`/`height` only when the `url` is unchanged; a new `url` resets them
+  because the old dimensions described another image.
+- An empty body (`{}`, or no bytes at all) is a `400 invalid_body`: a PATCH that
+  changes nothing is a mistake, not a silent no-op. `Content-Type` and the 1 MiB
+  cap work as in `POST` (`415 unsupported_media_type`, `413 payload_too_large`).
+  The zod contract cannot express the schema's `minProperties: 1`, so
+  `updateProductSchema`/`updateCategorySchema` accept `{}`; the API still rejects
+  it.
+- After applying the change the resulting record is validated against the schema
+  and the catalogue rules (the category must exist, the tags must be declared),
+  so a change that would leave a broken record is rejected with
+  `400 invalid_body`. A slug that does not exist is a `404 not_found` naming the
+  requested slug.
+
+```bash
+curl -i -X PATCH http://localhost:8080/api/v1/products/monitor-27 \
+  -H 'Content-Type: application/json' \
+  -d '{ "price": { "amount": 199 }, "onOffer": true }'
+```
+
+The merge happens inside the JSON adapter under its mutex, so two concurrent
+PATCH requests serialize and neither overwrites the other; the file is rewritten
+atomically before memory changes, as with every write.
 
 ## Deleting records
 
@@ -200,9 +247,9 @@ curl -i -X DELETE http://localhost:8080/api/v1/products/monitor-27
 
 `PCL_API_DATA_DIR` (default `./data`, relative to the process directory).
 Three optional files: `categories.json`, `products.json` and `filters.json`. The
-API rewrites `products.json` and `categories.json` when a record is created or
-deleted; `filters.json` is only read, because its values are the vocabulary the
-create path validates against.
+API rewrites `products.json` and `categories.json` when a record is created,
+updated or deleted; `filters.json` is only read, because its values are the
+vocabulary the write path validates against.
 
 | File | Shape |
 | --- | --- |
@@ -300,8 +347,8 @@ pnpm contracts:check   # validates the running API against the zod schemas
 - The front-end does not call the API yet.
 - No sorting: the list keeps the store order. `sort`/`order` parameters are a
   later phase.
-- No authentication: the create endpoints are open until the CMS brings auth.
-- No `PUT` or `PATCH`: records are created, read and deleted, not edited yet.
-  `DELETE` of a category still referenced by a product answers `409`; delete or
-  move its products first.
+- No authentication: the write endpoints are open until the CMS brings auth.
+- No `PUT`: records are created, read, edited with `PATCH` and deleted. `DELETE`
+  of a category still referenced by a product answers `409`; delete or move its
+  products first.
 - No pagination.

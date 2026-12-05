@@ -16,9 +16,11 @@ import (
 
 // File names of the generated documents, relative to internal/catalogschema.
 const (
-	ProductFile      = "product.schema.json"
-	ProductInputFile = "product-input.schema.json"
-	CategoryFile     = "category.schema.json"
+	ProductFile        = "product.schema.json"
+	ProductInputFile   = "product-input.schema.json"
+	ProductUpdateFile  = "product-update.schema.json"
+	CategoryFile       = "category.schema.json"
+	CategoryUpdateFile = "category-update.schema.json"
 )
 
 // Generate returns the JSON Schema documents for the catalogue, keyed by file
@@ -50,12 +52,40 @@ func Generate() (map[string][]byte, error) {
 		return nil, fmt.Errorf("product input schema: %w", err)
 	}
 
+	updateProduct, err := document(&catalog.UpdateProduct{})
+	if err != nil {
+		return nil, fmt.Errorf("product update schema: %w", err)
+	}
+	if err := requireNonEmptySpecs(updateProduct, "UpdateProduct"); err != nil {
+		return nil, fmt.Errorf("product update schema: %w", err)
+	}
+	if err := requireStorageRules(updateProduct, "Tags"); err != nil {
+		return nil, fmt.Errorf("product update schema: %w", err)
+	}
+	if err := nullableAsAnyOf(updateProduct, "UpdateProduct", "tags", "offerPrice"); err != nil {
+		return nil, fmt.Errorf("product update schema: %w", err)
+	}
+	if err := requireAtLeastOneProperty(updateProduct, "UpdateProduct"); err != nil {
+		return nil, fmt.Errorf("product update schema: %w", err)
+	}
+
 	category, err := document(&catalog.Category{})
 	if err != nil {
 		return nil, fmt.Errorf("category schema: %w", err)
 	}
 	if err := nullableAsAnyOf(category, "Image", "width", "height"); err != nil {
 		return nil, fmt.Errorf("category schema: %w", err)
+	}
+
+	updateCategory, err := document(&catalog.UpdateCategory{})
+	if err != nil {
+		return nil, fmt.Errorf("category update schema: %w", err)
+	}
+	if err := nullableAsAnyOf(updateCategory, "UpdateCategory", "image"); err != nil {
+		return nil, fmt.Errorf("category update schema: %w", err)
+	}
+	if err := requireAtLeastOneProperty(updateCategory, "UpdateCategory"); err != nil {
+		return nil, fmt.Errorf("category update schema: %w", err)
 	}
 
 	productJSON, err := marshal(product)
@@ -66,15 +96,25 @@ func Generate() (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	updateProductJSON, err := marshal(updateProduct)
+	if err != nil {
+		return nil, err
+	}
 	categoryJSON, err := marshal(category)
+	if err != nil {
+		return nil, err
+	}
+	updateCategoryJSON, err := marshal(updateCategory)
 	if err != nil {
 		return nil, err
 	}
 
 	return map[string][]byte{
-		ProductFile:      productJSON,
-		ProductInputFile: inputJSON,
-		CategoryFile:     categoryJSON,
+		ProductFile:        productJSON,
+		ProductInputFile:   inputJSON,
+		ProductUpdateFile:  updateProductJSON,
+		CategoryFile:       categoryJSON,
+		CategoryUpdateFile: updateCategoryJSON,
 	}, nil
 }
 
@@ -135,6 +175,20 @@ func nullableAsAnyOf(schema *jsonschema.Schema, definition string, fields ...str
 		property.AnyOf = property.OneOf
 		property.OneOf = nil
 	}
+	return nil
+}
+
+// requireAtLeastOneProperty makes an empty update body invalid. Every field of
+// an update is optional, so without this rule `{}` would be a silent no-op that
+// answers 200 with an unchanged resource; a client that meant to change
+// something would never learn it sent nothing.
+func requireAtLeastOneProperty(schema *jsonschema.Schema, definition string) error {
+	definitionSchema, ok := schema.Definitions[definition]
+	if !ok {
+		return fmt.Errorf("no %s definition in the generated schema", definition)
+	}
+	minProperties := uint64(1)
+	definitionSchema.MinProperties = &minProperties
 	return nil
 }
 

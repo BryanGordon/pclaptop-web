@@ -13,7 +13,17 @@ export const newProductSchema = z.object({ "slug": z.string().regex(new RegExp("
 
 export type NewProduct = z.infer<typeof newProductSchema>
 
+/** The body of PATCH /api/v1/products/{slug}: the mutable fields, every one optional. */
+export const updateProductSchema = z.object({ "model": z.string().regex(new RegExp("\\S")).optional(), "category": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")).optional(), "price": z.object({ "amount": z.number().gte(0) }).strict().optional(), "specs": z.array(z.string().regex(new RegExp("\\S"))).min(1).optional(), "image": z.object({ "url": z.string().regex(new RegExp("\\S")), "alt": z.string().regex(new RegExp("\\S")) }).strict().optional(), "tags": z.union([z.object({ "brand": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")).optional(), "cpu": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")).optional(), "gpuSeries": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")).optional(), "ram": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")).optional(), "storage": z.array(z.string().regex(new RegExp("\\S"))).min(1).optional() }).strict(), z.null()]).optional(), "onOffer": z.boolean().optional(), "offerPrice": z.union([z.object({ "amount": z.number().gte(0), "currency": z.string().regex(new RegExp("^[A-Z]{3}$")) }).strict(), z.null()]).optional() }).strict()
+
+export type UpdateProduct = z.infer<typeof updateProductSchema>
+
 /** A group of products, with the text its landing page shows. */
 export const categorySchema = z.object({ "slug": z.string().regex(new RegExp("^[a-z0-9]+(?:-[a-z0-9]+)*$")), "label": z.string().regex(new RegExp("\\S")), "description": z.string().optional(), "image": z.object({ "url": z.string().regex(new RegExp("\\S")), "alt": z.string().regex(new RegExp("\\S")), "width": z.union([z.number().int().gt(0), z.null()]).optional(), "height": z.union([z.number().int().gt(0), z.null()]).optional() }).strict().optional() }).strict()
 
 export type Category = z.infer<typeof categorySchema>
+
+/** The body of PATCH /api/v1/categories/{slug}: the mutable fields, every one optional. */
+export const updateCategorySchema = z.object({ "label": z.string().regex(new RegExp("\\S")).optional(), "description": z.string().optional(), "image": z.union([z.object({ "url": z.string().regex(new RegExp("\\S")), "alt": z.string().regex(new RegExp("\\S")) }).strict(), z.null()]).optional() }).strict()
+
+export type UpdateCategory = z.infer<typeof updateCategorySchema>

@@ -22,9 +22,11 @@ import (
 // Resource names, not addresses: they identify the document to the compiler and
 // never leave the process. A URN stays short, absolute and free of local paths.
 const (
-	productURN      = "urn:pclaptop:schema:product"
-	productInputURN = "urn:pclaptop:schema:product-input"
-	categoryURN     = "urn:pclaptop:schema:category"
+	productURN        = "urn:pclaptop:schema:product"
+	productInputURN   = "urn:pclaptop:schema:product-input"
+	productUpdateURN  = "urn:pclaptop:schema:product-update"
+	categoryURN       = "urn:pclaptop:schema:category"
+	categoryUpdateURN = "urn:pclaptop:schema:category-update"
 )
 
 //go:embed product.schema.json
@@ -33,8 +35,14 @@ var productSchemaJSON []byte
 //go:embed product-input.schema.json
 var productInputSchemaJSON []byte
 
+//go:embed product-update.schema.json
+var productUpdateSchemaJSON []byte
+
 //go:embed category.schema.json
 var categorySchemaJSON []byte
+
+//go:embed category-update.schema.json
+var categoryUpdateSchemaJSON []byte
 
 // ProductSchema returns the committed schema for one product document.
 func ProductSchema() []byte { return productSchemaJSON }
@@ -42,8 +50,14 @@ func ProductSchema() []byte { return productSchemaJSON }
 // ProductInputSchema returns the committed schema for a POST /products body.
 func ProductInputSchema() []byte { return productInputSchemaJSON }
 
+// ProductUpdateSchema returns the committed schema for a PATCH /products body.
+func ProductUpdateSchema() []byte { return productUpdateSchemaJSON }
+
 // CategorySchema returns the committed schema for one category document.
 func CategorySchema() []byte { return categorySchemaJSON }
+
+// CategoryUpdateSchema returns the committed schema for a PATCH /categories body.
+func CategoryUpdateSchema() []byte { return categoryUpdateSchemaJSON }
 
 var (
 	productOnce = sync.OnceValues(func() (*jsonschema.Schema, error) {
@@ -52,8 +66,14 @@ var (
 	productInputOnce = sync.OnceValues(func() (*jsonschema.Schema, error) {
 		return compile(productInputURN, productInputSchemaJSON)
 	})
+	productUpdateOnce = sync.OnceValues(func() (*jsonschema.Schema, error) {
+		return compile(productUpdateURN, productUpdateSchemaJSON)
+	})
 	categoryOnce = sync.OnceValues(func() (*jsonschema.Schema, error) {
 		return compile(categoryURN, categorySchemaJSON)
+	})
+	categoryUpdateOnce = sync.OnceValues(func() (*jsonschema.Schema, error) {
+		return compile(categoryUpdateURN, categoryUpdateSchemaJSON)
 	})
 )
 
@@ -65,8 +85,15 @@ func ValidateProduct(doc []byte) error { return validate(productOnce, doc) }
 // `createdAt` is told it does not belong there instead of having it ignored.
 func ValidateNewProduct(doc []byte) error { return validate(productInputOnce, doc) }
 
+// ValidateUpdateProduct reports whether doc is a valid PATCH /products body: a
+// document with at least one mutable field, and no field the server owns.
+func ValidateUpdateProduct(doc []byte) error { return validate(productUpdateOnce, doc) }
+
 // ValidateCategory reports whether doc is a valid category document.
 func ValidateCategory(doc []byte) error { return validate(categoryOnce, doc) }
+
+// ValidateUpdateCategory reports whether doc is a valid PATCH /categories body.
+func ValidateUpdateCategory(doc []byte) error { return validate(categoryUpdateOnce, doc) }
 
 // MatchesSlug reports whether s satisfies the slug pattern the catalogue
 // documents declare. The rule lives in the struct tags, so this reads it from

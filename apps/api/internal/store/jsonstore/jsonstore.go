@@ -362,6 +362,73 @@ func (s *Store) CreateCategory(_ context.Context, category catalog.Category) (ca
 	return category, nil
 }
 
+// UpdateProduct merges a partial update into the stored product and rewrites
+// products.json before the change becomes visible.
+//
+// The merge happens under the write lock, so two concurrent updates read the
+// latest value instead of each one applying its fields over a stale copy. The
+// result is validated against the schema and the rest of the catalogue before
+// the file is touched: a rejected update leaves both memory and disk as they
+// were. The slug is the index key and never changes, so the index stays valid.
+func (s *Store) UpdateProduct(_ context.Context, slug string, update catalog.UpdateProduct) (catalog.Product, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	i, ok := s.productIndex[slug]
+	if !ok {
+		return catalog.Product{}, store.ErrNotFound
+	}
+
+	updated := update.ApplyTo(s.products[i])
+	if err := updated.Validate(); err != nil {
+		// Unreachable from the HTTP path, which validates the body against the
+		// same rules first; the schema detail stays out of the client's message.
+		return catalog.Product{}, store.InvalidError{Reason: "the product does not match the catalogue contract"}
+	}
+	if err := catalog.ValidateProductAgainst(updated, s.categories, s.vocabulary); err != nil {
+		return catalog.Product{}, store.InvalidError{Reason: err.Error()}
+	}
+
+	next := make([]catalog.Product, len(s.products))
+	copy(next, s.products)
+	next[i] = updated
+	if err := s.write(productsFile, next); err != nil {
+		return catalog.Product{}, err
+	}
+
+	s.products = next
+	return updated, nil
+}
+
+// UpdateCategory merges a partial update into the stored category and rewrites
+// categories.json before the change becomes visible. The merge runs under the
+// write lock and the result is validated before the write, so a rejected update
+// leaves the catalogue as it was. The slug never changes.
+func (s *Store) UpdateCategory(_ context.Context, slug string, update catalog.UpdateCategory) (catalog.Category, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	i, ok := s.categoryIndex[slug]
+	if !ok {
+		return catalog.Category{}, store.ErrNotFound
+	}
+
+	updated := update.ApplyTo(s.categories[i])
+	if err := updated.Validate(); err != nil {
+		return catalog.Category{}, store.InvalidError{Reason: "the category does not match the catalogue contract"}
+	}
+
+	next := make([]catalog.Category, len(s.categories))
+	copy(next, s.categories)
+	next[i] = updated
+	if err := s.write(categoriesFile, next); err != nil {
+		return catalog.Category{}, err
+	}
+
+	s.categories = next
+	return updated, nil
+}
+
 // DeleteProduct removes one product and rewrites products.json before the
 // removal becomes visible. The index is rebuilt because every position after the
 // removed one shifts; keeping the old map would make GetProduct return the wrong

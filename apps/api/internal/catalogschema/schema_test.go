@@ -262,9 +262,11 @@ func TestValidateCategory(t *testing.T) {
 
 func TestSchemasDeclareDraft2020_12(t *testing.T) {
 	for name, schema := range map[string][]byte{
-		"product":       ProductSchema(),
-		"product-input": ProductInputSchema(),
-		"category":      CategorySchema(),
+		"product":         ProductSchema(),
+		"product-input":   ProductInputSchema(),
+		"product-update":  ProductUpdateSchema(),
+		"category":        CategorySchema(),
+		"category-update": CategoryUpdateSchema(),
 	} {
 		if !strings.Contains(string(schema), `"https://json-schema.org/draft/2020-12/schema"`) {
 			t.Fatalf("%s schema does not declare Draft 2020-12", name)
@@ -402,4 +404,225 @@ func sortedKeys(m map[string]json.RawMessage) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// TestValidateUpdateProduct pins the PATCH contract: every mutable field is
+// optional, the server-owned ones are rejected, and an empty patch is a client
+// error instead of a silent no-op.
+func TestValidateUpdateProduct(t *testing.T) {
+	tests := []struct {
+		name string
+		doc  string
+		want string // substring expected in the error; empty means valid
+	}{
+		{name: "one field", doc: `{"model": "Monitor 27"}`},
+		{name: "price amount only", doc: `{"price": {"amount": 200}}`},
+		{name: "on offer false", doc: `{"onOffer": false}`},
+		{name: "tags null clears them", doc: `{"tags": null}`},
+		{name: "offer price null clears it", doc: `{"offerPrice": null}`},
+		{name: "offer price full", doc: `{"offerPrice": {"amount": 100, "currency": "USD"}}`},
+		{name: "image url and alt", doc: `{"image": {"url": "/media/m.webp", "alt": "Monitor"}}`},
+		{
+			name: "empty patch is not a no-op",
+			doc:  `{}`,
+			want: "minProperties",
+		},
+		{
+			name: "slug is the resource key",
+			doc:  `{"slug": "monitor-27"}`,
+			want: "slug",
+		},
+		{
+			name: "currency is fixed",
+			doc:  `{"price": {"amount": 1, "currency": "USD"}}`,
+			want: "currency",
+		},
+		{
+			name: "price without amount",
+			doc:  `{"price": {}}`,
+			want: "amount",
+		},
+		{
+			name: "negative amount",
+			doc:  `{"price": {"amount": -1}}`,
+			want: "/price/amount",
+		},
+		{
+			name: "createdAt is server-owned",
+			doc:  `{"createdAt": "2026-12-01T00:00:00Z"}`,
+			want: "createdAt",
+		},
+		{
+			name: "image dimensions are server-owned",
+			doc:  `{"image": {"url": "/media/m.webp", "alt": "Monitor", "width": 800}}`,
+			want: "width",
+		},
+		{
+			name: "empty specs",
+			doc:  `{"specs": []}`,
+			want: "specs",
+		},
+		{
+			name: "blank spec entry",
+			doc:  `{"specs": ["  "]} `,
+			want: "/specs/0",
+		},
+		{
+			name: "empty storage list",
+			doc:  `{"tags": {"storage": []}}`,
+			want: "tags/storage",
+		},
+		{
+			name: "unknown tag facet",
+			doc:  `{"tags": {"color": "red"}}`,
+			want: "color",
+		},
+		{
+			name: "unknown field",
+			doc:  `{"featured": true}`,
+			want: "featured",
+		},
+		{
+			name: "blank model",
+			doc:  `{"model": "   "}`,
+			want: "/model",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateUpdateProduct([]byte(tt.doc))
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("expected valid, got: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("expected an error mentioning %q, got nil", tt.want)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("expected the error to mention %q, got %q", tt.want, err.Error())
+			}
+		})
+	}
+}
+
+// TestValidateUpdateCategory mirrors the product rules for the smaller resource:
+// label, description and image are mutable, the slug is not, and an empty patch
+// is rejected.
+func TestValidateUpdateCategory(t *testing.T) {
+	tests := []struct {
+		name string
+		doc  string
+		want string
+	}{
+		{name: "label", doc: `{"label": "Monitores"}`},
+		{name: "empty description clears it", doc: `{"description": ""}`},
+		{name: "image", doc: `{"image": {"url": "/media/m.webp", "alt": "Monitor"}}`},
+		{name: "image null clears it", doc: `{"image": null}`},
+		{name: "empty patch is not a no-op", doc: `{}`, want: "minProperties"},
+		{name: "slug is the resource key", doc: `{"slug": "monitores"}`, want: "slug"},
+		{name: "blank label", doc: `{"label": "  "}`, want: "/label"},
+		{name: "image without alt", doc: `{"image": {"url": "/media/m.webp"}}`, want: "alt"},
+		{name: "unknown field", doc: `{"sortOrder": 2}`, want: "sortOrder"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateUpdateCategory([]byte(tt.doc))
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("expected valid, got: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("expected an error mentioning %q, got nil", tt.want)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("expected the error to mention %q, got %q", tt.want, err.Error())
+			}
+		})
+	}
+}
+
+// TestUpdateProductCarriesTheMutableFieldsOnly pins the field set against the
+// stored entity: the update body is the product minus the slug (path), the
+// creation date and the price currency, which the client does not own. Only the
+// property names are compared; the update wraps the clearable objects in an
+// anyOf to allow an explicit null.
+func TestUpdateProductCarriesTheMutableFieldsOnly(t *testing.T) {
+	entity := propertyNames(t, ProductSchema(), "Product")
+	update := propertyNames(t, ProductUpdateSchema(), "UpdateProduct")
+
+	for _, forbidden := range []string{"slug", "createdAt"} {
+		if contains(update, forbidden) {
+			t.Fatalf("the update body must not accept %s", forbidden)
+		}
+	}
+	if !contains(update, "price") {
+		t.Fatal("the update body must accept price")
+	}
+
+	// The mutable fields are exactly the entity's minus the forbidden ones and
+	// price, whose update shape only carries the amount.
+	entity = without(entity, "slug", "createdAt", "price")
+	update = without(update, "price")
+	if !reflect.DeepEqual(entity, update) {
+		t.Fatalf("update fields differ from the entity:\n entity: %v\n update: %v", entity, update)
+	}
+
+	priceUpdate := propertyNames(t, ProductUpdateSchema(), "PriceUpdate")
+	if !contains(priceUpdate, "amount") {
+		t.Fatal("the price update must accept amount")
+	}
+	if contains(priceUpdate, "currency") {
+		t.Fatal("the price update must not accept currency")
+	}
+}
+
+// TestUpdateCategoryCarriesTheMutableFieldsOnly does the same for categories:
+// everything the category has is mutable except the slug.
+func TestUpdateCategoryCarriesTheMutableFieldsOnly(t *testing.T) {
+	entity := propertyNames(t, CategorySchema(), "Category")
+	update := propertyNames(t, CategoryUpdateSchema(), "UpdateCategory")
+
+	if contains(update, "slug") {
+		t.Fatal("the update body must not accept slug")
+	}
+	if !reflect.DeepEqual(without(entity, "slug"), update) {
+		t.Fatalf("update fields differ from the entity:\n entity: %v\n update: %v", without(entity, "slug"), update)
+	}
+}
+
+func propertyNames(t *testing.T, document []byte, definition string) []string {
+	t.Helper()
+	return sortedKeys(definitionProperties(t, document, definition))
+}
+
+func contains(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+// without returns values minus the named ones, sorted, so two lists compare by
+// membership instead of by construction order.
+func without(values []string, drop ...string) []string {
+	dropped := make(map[string]struct{}, len(drop))
+	for _, name := range drop {
+		dropped[name] = struct{}{}
+	}
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if _, ok := dropped[value]; !ok {
+			out = append(out, value)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

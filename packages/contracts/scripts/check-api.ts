@@ -18,6 +18,8 @@ import {
   parseContract,
   productItemSchema,
   productListSchema,
+  updateCategorySchema,
+  updateProductSchema,
   type Category,
   type Product,
 } from '../src/index.ts'
@@ -172,6 +174,74 @@ async function main() {
       'newProductSchema',
     )
     return 'newProductSchema satisfied'
+  })
+
+  // PATCH probes stop before the store: a valid body on a slug that does not
+  // exist is a 404, and an empty body fails validation, so the catalogue is
+  // never edited by this check.
+  const missingPatch = await request('/api/v1/products/__contract-probe__', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'Contract probe' }),
+  })
+  await check('an update of an unknown product answers 404', async () => {
+    if (missingPatch.status !== 404) throw new Error(`expected 404, got ${missingPatch.status}`)
+    const parsed = parseContract(errorEnvelopeSchema, missingPatch.body, '404 envelope')
+    if (parsed.error.code !== 'not_found') throw new Error(`expected code not_found, got ${parsed.error.code}`)
+    return '404 not_found'
+  })
+
+  const invalidPatch = await request('/api/v1/products/__contract-probe__', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  })
+  await check('an empty update body answers 400', async () => {
+    if (invalidPatch.status !== 400) throw new Error(`expected 400, got ${invalidPatch.status}`)
+    const parsed = parseContract(errorEnvelopeSchema, invalidPatch.body, '400 envelope')
+    if (parsed.error.code !== 'invalid_body') throw new Error(`expected code invalid_body, got ${parsed.error.code}`)
+    return '400 invalid_body'
+  })
+
+  const patchWithoutBody = await request('/api/v1/products/__contract-probe__', { method: 'PATCH' })
+  await check('an update without a JSON body answers 415', async () => {
+    if (patchWithoutBody.status !== 415) throw new Error(`expected 415, got ${patchWithoutBody.status}`)
+    const parsed = parseContract(errorEnvelopeSchema, patchWithoutBody.body, '415 envelope')
+    if (parsed.error.code !== 'unsupported_media_type') {
+      throw new Error(`expected code unsupported_media_type, got ${parsed.error.code}`)
+    }
+    return '415 unsupported_media_type'
+  })
+
+  await check('the update contract accepts a partial product', async () => {
+    parseContract(updateProductSchema, { model: 'Contract probe' }, 'updateProductSchema')
+    parseContract(updateProductSchema, { price: { amount: 1 } }, 'updateProductSchema')
+    parseContract(updateProductSchema, { tags: null, offerPrice: null }, 'updateProductSchema')
+    return 'updateProductSchema satisfied'
+  })
+
+  await check('the update contract rejects the immutable fields', async () => {
+    const forbidden = [
+      { label: 'slug', value: { slug: 'other' } },
+      { label: 'price.currency', value: { price: { amount: 1, currency: 'USD' } } },
+      { label: 'createdAt', value: { createdAt: '2026-01-01T00:00:00Z' } },
+      { label: 'image.width', value: { image: { url: '/media/x.webp', alt: 'X', width: 800 } } },
+    ]
+    for (const { label, value } of forbidden) {
+      if (updateProductSchema.safeParse(value).success) {
+        throw new Error(`updateProductSchema accepted the immutable ${label}`)
+      }
+    }
+    return 'slug, currency, createdAt and dimensions are rejected'
+  })
+
+  await check('the category update contract accepts a partial category', async () => {
+    parseContract(updateCategorySchema, { label: 'Contract probe' }, 'updateCategorySchema')
+    parseContract(updateCategorySchema, { description: '', image: null }, 'updateCategorySchema')
+    if (updateCategorySchema.safeParse({ slug: 'other' }).success) {
+      throw new Error('updateCategorySchema accepted the immutable slug')
+    }
+    return 'updateCategorySchema satisfied'
   })
 
   console.log(failures === 0 ? '\nContract satisfied.' : `\n${failures} check(s) failed.`)

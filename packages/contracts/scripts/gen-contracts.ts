@@ -35,7 +35,19 @@ const schemas = [
     file: 'product-input.schema.json',
     doc: 'The body of POST /api/v1/products: the product without the fields the server stamps.',
   },
+  {
+    name: 'updateProduct',
+    type: 'UpdateProduct',
+    file: 'product-update.schema.json',
+    doc: 'The body of PATCH /api/v1/products/{slug}: the mutable fields, every one optional.',
+  },
   { name: 'category', type: 'Category', file: 'category.schema.json', doc: 'A group of products, with the text its landing page shows.' },
+  {
+    name: 'updateCategory',
+    type: 'UpdateCategory',
+    file: 'category-update.schema.json',
+    doc: 'The body of PATCH /api/v1/categories/{slug}: the mutable fields, every one optional.',
+  },
 ] as const
 
 /** Git may check the generated file out with CRLF; compare content, not line endings. */

@@ -29,11 +29,13 @@ type fakeStore struct {
 	getErr        error
 	vocabularyErr error
 	createErr     error
+	updateErr     error
 	deleteErr     error
 	panicNow      bool
 	lastFilter    store.ProductFilter
 	lastProduct   catalog.Product
 	lastCategory  catalog.Category
+	lastUpdate    catalog.UpdateProduct
 }
 
 func (f *fakeStore) ListProducts(_ context.Context, filter store.ProductFilter) ([]catalog.Product, error) {
@@ -125,6 +127,39 @@ func (f *fakeStore) CreateCategory(_ context.Context, category catalog.Category)
 	f.lastCategory = category
 	f.categories = append(f.categories, category)
 	return category, nil
+}
+
+func (f *fakeStore) UpdateProduct(_ context.Context, slug string, update catalog.UpdateProduct) (catalog.Product, error) {
+	if f.panicNow {
+		panic("boom")
+	}
+	if f.updateErr != nil {
+		return catalog.Product{}, f.updateErr
+	}
+	for i, p := range f.products {
+		if p.Slug == slug {
+			f.lastUpdate = update
+			f.products[i] = update.ApplyTo(p)
+			return f.products[i], nil
+		}
+	}
+	return catalog.Product{}, store.ErrNotFound
+}
+
+func (f *fakeStore) UpdateCategory(_ context.Context, slug string, update catalog.UpdateCategory) (catalog.Category, error) {
+	if f.panicNow {
+		panic("boom")
+	}
+	if f.updateErr != nil {
+		return catalog.Category{}, f.updateErr
+	}
+	for i, c := range f.categories {
+		if c.Slug == slug {
+			f.categories[i] = update.ApplyTo(c)
+			return f.categories[i], nil
+		}
+	}
+	return catalog.Category{}, store.ErrNotFound
 }
 
 func (f *fakeStore) DeleteProduct(_ context.Context, slug string) error {
@@ -239,6 +274,10 @@ type categoryList struct {
 	Meta struct {
 		Count int `json:"count"`
 	} `json:"meta"`
+}
+
+type categoryItem struct {
+	Data catalog.Category `json:"data"`
 }
 
 type errorEnvelope struct {
@@ -395,13 +434,13 @@ func TestMethodNotAllowed(t *testing.T) {
 		}
 	})
 
-	t.Run("item reads and deletes", func(t *testing.T) {
+	t.Run("item reads, updates and deletes", func(t *testing.T) {
 		rec := do(t, newTestHandler(seededStore()), http.MethodPut, "/api/v1/products/asus-tuf-a15", nil)
 		if rec.Code != http.StatusMethodNotAllowed {
 			t.Fatalf("expected 405, got %d", rec.Code)
 		}
-		if got := rec.Header().Get("Allow"); got != "GET, DELETE" {
-			t.Fatalf("expected an Allow: GET, DELETE header, got %q", got)
+		if got := rec.Header().Get("Allow"); got != "GET, PATCH, DELETE" {
+			t.Fatalf("expected an Allow: GET, PATCH, DELETE header, got %q", got)
 		}
 	})
 
@@ -468,8 +507,8 @@ func TestCORSPreflight(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d", rec.Code)
 	}
-	if got := rec.Header().Get("Access-Control-Allow-Methods"); !strings.Contains(got, "GET") || !strings.Contains(got, "POST") || !strings.Contains(got, "DELETE") {
-		t.Fatalf("expected GET, POST and DELETE in allow-methods, got %q", got)
+	if got := rec.Header().Get("Access-Control-Allow-Methods"); !strings.Contains(got, "GET") || !strings.Contains(got, "POST") || !strings.Contains(got, "PATCH") || !strings.Contains(got, "DELETE") {
+		t.Fatalf("expected GET, POST, PATCH and DELETE in allow-methods, got %q", got)
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != testOrigin {
 		t.Fatalf("expected the configured origin, got %q", got)

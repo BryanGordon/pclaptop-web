@@ -110,6 +110,19 @@ type Store interface {
 	// ErrConflict when the slug is taken.
 	CreateCategory(ctx context.Context, category catalog.Category) (catalog.Category, error)
 
+	// UpdateProduct applies a partial update to one product and returns it as
+	// stored. The merge happens under the same lock as the write, so two
+	// concurrent updates cannot overwrite each other's fields. It returns
+	// ErrNotFound when the slug does not exist and ErrInvalid (wrapped, with a
+	// message fit for a client) when the result would break a catalogue rule.
+	// The slug, the creation date and the price currency never change. A failed
+	// write leaves the catalogue as it was.
+	UpdateProduct(ctx context.Context, slug string, update catalog.UpdateProduct) (catalog.Product, error)
+	// UpdateCategory applies a partial update to one category and returns it as
+	// stored. It returns ErrNotFound when the slug does not exist and ErrInvalid
+	// when the result would break the category contract. The slug never changes.
+	UpdateCategory(ctx context.Context, slug string, update catalog.UpdateCategory) (catalog.Category, error)
+
 	// DeleteProduct removes one product by slug and rewrites products.json
 	// before the removal becomes visible. It returns ErrNotFound when the slug
 	// does not exist. A failed write leaves the catalogue as it was.

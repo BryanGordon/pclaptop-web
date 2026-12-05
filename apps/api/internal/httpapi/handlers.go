@@ -64,16 +64,19 @@ func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// productItem serves one product: GET reads it, DELETE removes it. Any other
-// verb gets the contract envelope naming the ones the route accepts.
+// productItem serves one product: GET reads it, PATCH updates it and DELETE
+// removes it. Any other verb gets the contract envelope naming the ones the
+// route accepts.
 func (s *Server) productItem(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		s.getProduct(w, r)
+	case http.MethodPatch:
+		s.updateProduct(w, r)
 	case http.MethodDelete:
 		s.deleteProduct(w, r)
 	default:
-		allowMethods(w, http.MethodGet, http.MethodDelete)
+		allowMethods(w, http.MethodGet, http.MethodPatch, http.MethodDelete)
 	}
 }
 
@@ -123,15 +126,18 @@ func (s *Server) listCategories(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// categoryItem serves one category: GET reads it, DELETE removes it.
+// categoryItem serves one category: GET reads it, PATCH updates it and DELETE
+// removes it.
 func (s *Server) categoryItem(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		s.getCategory(w, r)
+	case http.MethodPatch:
+		s.updateCategory(w, r)
 	case http.MethodDelete:
 		s.deleteCategory(w, r)
 	default:
-		allowMethods(w, http.MethodGet, http.MethodDelete)
+		allowMethods(w, http.MethodGet, http.MethodPatch, http.MethodDelete)
 	}
 }
 
