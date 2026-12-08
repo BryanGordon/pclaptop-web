@@ -1,0 +1,444 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+---
+
+<BaseLayout title="Configuración de la cuenta" description="Actualiza el correo, la contraseña o elimina tu cuenta.">
+	<PageHeader
+		title="Configuración de la cuenta"
+		description="Gestiona los datos de acceso de tu cuenta."
+	/>
+
+	<div class="container settings">
+		<a class="settings__back" href="/cuenta">← Volver a mi cuenta</a>
+
+		<section class="settings__section" aria-labelledby="settings-email-title">
+			<header class="settings__heading">
+				<h2 class="settings__title" id="settings-email-title">Actualizar correo</h2>
+				<p class="settings__text">
+					Introduce el nuevo correo y confírmalo para cambiar el acceso de tu cuenta.
+				</p>
+			</header>
+
+			<form class="form settings__form" id="account-email-form" method="post">
+				<div class="form__field">
+					<label class="form__label" for="account-email-new">Nuevo correo electrónico</label>
+					<input
+						class="form__control"
+						id="account-email-new"
+						name="email"
+						type="email"
+						autocomplete="email"
+						required
+						placeholder="tu-correo@ejemplo.com"
+					/>
+				</div>
+
+				<div class="form__field">
+					<label class="form__label" for="account-email-confirm">Confirma el nuevo correo</label>
+					<input
+						class="form__control"
+						id="account-email-confirm"
+						name="email-confirm"
+						type="email"
+						autocomplete="email"
+						required
+						placeholder="tu-correo@ejemplo.com"
+					/>
+				</div>
+
+				<div class="form__actions">
+					<button class="btn btn--primary btn--night" type="submit">Actualizar correo</button>
+					<p class="form__note">La actualización se conectará cuando esté listo el backend.</p>
+				</div>
+			</form>
+		</section>
+
+		<section class="settings__section" aria-labelledby="settings-password-title">
+			<header class="settings__heading">
+				<h2 class="settings__title" id="settings-password-title">Actualizar contraseña</h2>
+				<p class="settings__text">
+					Cambia la contraseña de acceso. Usa al menos 8 caracteres.
+				</p>
+			</header>
+
+			<form class="form settings__form" id="account-password-form" method="post">
+				<div class="form__field">
+					<label class="form__label" for="account-password-current">Contraseña actual</label>
+					<input
+						class="form__control"
+						id="account-password-current"
+						name="current-password"
+						type="password"
+						autocomplete="current-password"
+						required
+					/>
+				</div>
+
+				<div class="form__field">
+					<label class="form__label" for="account-password-new">Nueva contraseña</label>
+					<input
+						class="form__control"
+						id="account-password-new"
+						name="new-password"
+						type="password"
+						autocomplete="new-password"
+						minlength="8"
+						required
+						aria-describedby="account-password-hint"
+					/>
+					<p class="settings__hint" id="account-password-hint">Mínimo 8 caracteres.</p>
+				</div>
+
+				<div class="form__field">
+					<label class="form__label" for="account-password-confirm">Confirma la nueva contraseña</label>
+					<input
+						class="form__control"
+						id="account-password-confirm"
+						name="new-password-confirm"
+						type="password"
+						autocomplete="new-password"
+						minlength="8"
+						required
+					/>
+				</div>
+
+				<div class="form__actions">
+					<button class="btn btn--primary btn--night" type="submit">Actualizar contraseña</button>
+					<p class="form__note">La actualización se conectará cuando esté listo el backend.</p>
+				</div>
+			</form>
+		</section>
+
+		<section class="settings__section settings__section--danger" aria-labelledby="settings-delete-title">
+			<header class="settings__heading">
+				<h2 class="settings__title" id="settings-delete-title">Eliminar cuenta</h2>
+				<p class="settings__text">
+					Esta acción es permanente y elimina tu cuenta, tus pedidos y tus facturas.
+				</p>
+			</header>
+
+			<form class="form settings__form" id="account-delete-form" method="post">
+				<label class="settings__check" for="account-delete-checkbox">
+					<input id="account-delete-checkbox" name="confirm" type="checkbox" required />
+					<span>Entiendo que esta acción es permanente y que no se puede deshacer.</span>
+				</label>
+
+				<div class="form__actions">
+					<button class="btn btn--danger" type="submit">Eliminar cuenta</button>
+					<p class="form__note">La eliminación se conectará cuando esté listo el backend.</p>
+				</div>
+			</form>
+		</section>
+	</div>
+
+	<dialog
+		class="settings-dialog"
+		id="account-status"
+		aria-labelledby="account-status-title"
+		aria-describedby="account-status-text"
+	>
+		<div class="settings-dialog__panel">
+			<h2 class="settings-dialog__title" id="account-status-title"></h2>
+			<p class="settings-dialog__text" id="account-status-text"></p>
+			<div class="settings-dialog__actions">
+				<button class="btn btn--primary btn--night" id="account-status-close" type="button">Cerrar</button>
+			</div>
+		</div>
+	</dialog>
+
+	<dialog
+		class="settings-dialog settings-dialog--danger"
+		id="account-delete-dialog"
+		aria-labelledby="account-delete-title"
+		aria-describedby="account-delete-text"
+	>
+		<div class="settings-dialog__panel">
+			<h2 class="settings-dialog__title" id="account-delete-title">¿Eliminar tu cuenta?</h2>
+			<p class="settings-dialog__text" id="account-delete-text">
+				Esta acción es permanente. Se eliminarán tu cuenta, tus pedidos y tus facturas.
+			</p>
+			<div class="settings-dialog__actions">
+				<button class="btn btn--ghost" id="account-delete-cancel" type="button">Cancelar</button>
+				<button class="btn btn--danger" id="account-delete-confirm" type="button">
+					Sí, eliminar cuenta
+				</button>
+			</div>
+		</div>
+	</dialog>
+</BaseLayout>
+
+<script>
+  const emailForm = document.querySelector<HTMLFormElement>('#account-email-form')
+  const email = document.querySelector<HTMLInputElement>('#account-email-new')
+  const emailConfirm = document.querySelector<HTMLInputElement>('#account-email-confirm')
+
+  const passwordForm = document.querySelector<HTMLFormElement>('#account-password-form')
+  const newPassword = document.querySelector<HTMLInputElement>('#account-password-new')
+  const passwordConfirm = document.querySelector<HTMLInputElement>('#account-password-confirm')
+
+  const deleteForm = document.querySelector<HTMLFormElement>('#account-delete-form')
+  const statusDialog = document.querySelector<HTMLDialogElement>('#account-status')
+  const statusTitle = document.querySelector<HTMLElement>('#account-status-title')
+  const statusText = document.querySelector<HTMLElement>('#account-status-text')
+  const statusClose = document.querySelector<HTMLButtonElement>('#account-status-close')
+  const deleteDialog = document.querySelector<HTMLDialogElement>('#account-delete-dialog')
+  const deleteCancel = document.querySelector<HTMLButtonElement>('#account-delete-cancel')
+  const deleteConfirm = document.querySelector<HTMLButtonElement>('#account-delete-confirm')
+
+  let activeForm: HTMLFormElement | null = null
+
+  function syncEmailMatch () {
+    if (!email || !emailConfirm) return
+    emailConfirm.setCustomValidity(
+      emailConfirm.value === email.value ? '' : 'Los correos no coinciden.'
+    )
+  }
+
+  function syncPasswordMatch () {
+    if (!newPassword || !passwordConfirm) return
+    passwordConfirm.setCustomValidity(
+      passwordConfirm.value === newPassword.value ? '' : 'Las contraseñas no coinciden.'
+    )
+  }
+
+  function openStatus (title: string, text: string, form: HTMLFormElement) {
+    if (!statusDialog || !statusTitle || !statusText) return
+    statusTitle.textContent = title
+    statusText.textContent = text
+    activeForm = form
+    statusDialog.showModal()
+  }
+
+  if (email && emailConfirm) {
+    email.addEventListener('input', syncEmailMatch)
+    emailConfirm.addEventListener('input', syncEmailMatch)
+  }
+
+  if (newPassword && passwordConfirm) {
+    newPassword.addEventListener('input', syncPasswordMatch)
+    passwordConfirm.addEventListener('input', syncPasswordMatch)
+  }
+
+  if (emailForm) {
+    emailForm.addEventListener('submit', (event) => {
+      event.preventDefault()
+      openStatus(
+        'Correo actualizado',
+        'El nuevo correo se aplicará cuando la autenticación esté conectada. La interfaz ya está lista.',
+        emailForm
+      )
+    })
+  }
+
+  if (passwordForm) {
+    passwordForm.addEventListener('submit', (event) => {
+      event.preventDefault()
+      openStatus(
+        'Contraseña actualizada',
+        'La nueva contraseña se aplicará cuando la autenticación esté conectada. La interfaz ya está lista.',
+        passwordForm
+      )
+    })
+  }
+
+  if (deleteForm && deleteDialog) {
+    deleteForm.addEventListener('submit', (event) => {
+      event.preventDefault()
+      deleteDialog.showModal()
+    })
+  }
+
+  if (deleteCancel && deleteDialog) {
+    deleteCancel.addEventListener('click', () => deleteDialog.close())
+  }
+
+  if (deleteConfirm && deleteDialog && deleteForm) {
+    deleteConfirm.addEventListener('click', () => {
+      deleteDialog.close()
+      openStatus(
+        'Eliminación preparada',
+        'La eliminación de la cuenta se ejecutará cuando el backend de cuentas esté conectado. La interfaz ya está lista.',
+        deleteForm
+      )
+    })
+  }
+
+  if (deleteDialog && deleteForm) {
+    deleteDialog.addEventListener('click', (event) => {
+      if (event.target === deleteDialog) deleteDialog.close()
+    })
+    deleteDialog.addEventListener('close', () => deleteForm.reset())
+  }
+
+  if (statusClose && statusDialog) {
+    statusClose.addEventListener('click', () => statusDialog.close())
+  }
+
+  if (statusDialog) {
+    statusDialog.addEventListener('click', (event) => {
+      if (event.target === statusDialog) statusDialog.close()
+    })
+    statusDialog.addEventListener('close', () => {
+      activeForm?.reset()
+      activeForm = null
+    })
+  }
+</script>
+
+<style>
+	.settings {
+		display: grid;
+		gap: var(--gap);
+		max-width: 800px;
+		padding-bottom: calc(var(--section-space) * 2);
+	}
+
+	.settings__back {
+		justify-self: start;
+		color: var(--color-text-muted);
+		font-size: var(--text-sm);
+		font-weight: 600;
+	}
+
+	.settings__back:hover {
+		color: var(--color-text);
+	}
+
+	.settings__section {
+		display: grid;
+		gap: 24px;
+		padding: 32px;
+		background-color: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-card);
+	}
+
+	.settings__section--danger {
+		background-color: var(--color-danger-soft);
+		border-color: var(--color-danger-border);
+	}
+
+	.settings__section--danger .settings__title {
+		color: var(--color-danger);
+	}
+
+	.settings__section--danger .settings__check input {
+		accent-color: var(--color-danger);
+	}
+
+	.settings__section--danger .settings__check input:focus-visible {
+		outline: 2px solid var(--color-danger);
+		outline-offset: 2px;
+	}
+
+	.settings__heading {
+		display: grid;
+		gap: 8px;
+	}
+
+	.settings__title {
+		font-size: var(--text-xl);
+	}
+
+	.settings__text {
+		max-width: 64ch;
+		color: var(--color-text-muted);
+		font-size: var(--text-sm);
+	}
+
+	/* The shared control sits on `--color-surface`; lift it one step so it still
+	   reads as a field inside this surface panel. */
+	.settings__section .form__control {
+		background-color: var(--color-surface-raised);
+	}
+
+	/* Stack the action and its note: the note is context for the button, not a
+	   second column next to it. */
+	.settings__form .form__actions {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	/* No glow on the settings actions: the form is the focus, not the button. */
+	.settings__section .btn--primary {
+		box-shadow: none;
+	}
+
+	.settings__hint {
+		margin-top: 8px;
+		color: var(--color-text-muted);
+		font-size: var(--text-xs);
+	}
+
+	.settings__check {
+		display: flex;
+		align-items: flex-start;
+		gap: 12px;
+		color: var(--color-text-muted);
+		font-size: var(--text-sm);
+		line-height: 1.5;
+		cursor: pointer;
+	}
+
+	.settings__check input {
+		flex-shrink: 0;
+		width: 18px;
+		height: 18px;
+		margin-top: 3px;
+		accent-color: var(--color-card);
+	}
+
+	/* Native <dialog> gives the focus trap and Escape handling; only the surface
+	   and the backdrop are styled here. */
+	.settings-dialog {
+		width: min(440px, calc(100% - 48px));
+		margin: auto;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--color-text);
+	}
+
+	.settings-dialog::backdrop {
+		background-color: rgb(1 13 38 / 78%);
+		backdrop-filter: blur(4px);
+	}
+
+	.settings-dialog__panel {
+		display: grid;
+		gap: 16px;
+		padding: 32px;
+		background-color: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-card);
+		box-shadow: var(--shadow-card);
+	}
+
+	.settings-dialog__title {
+		color: var(--color-heading);
+		font-size: var(--text-xl);
+	}
+
+	.settings-dialog--danger .settings-dialog__title {
+		color: var(--color-danger);
+	}
+
+	.settings-dialog__text {
+		color: var(--color-text-muted);
+		line-height: 1.6;
+	}
+
+	.settings-dialog__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		justify-content: flex-end;
+	}
+
+	@media (max-width: 720px) {
+		.settings__section {
+			padding: 24px;
+		}
+	}
+</style>

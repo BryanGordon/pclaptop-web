@@ -21,6 +21,12 @@
 	/* Lime surface — client-set (2026-11-24): product detail button */
 	--color-lime: #5ffc7b;
 
+	/* Danger — semantic red for destructive actions */
+	--color-danger: #ff6b6b;
+	--color-danger-strong: #ff5252;
+	--color-danger-soft: rgb(255 107 107 / 8%);
+	--color-danger-border: rgb(255 107 107 / 40%);
+
 	/* Derived surfaces — built from the brand navy to add depth */
 	--color-surface: #06183a;
 	--color-surface-raised: #0a2148;

@@ -245,6 +245,19 @@ p {
 	background-color: var(--color-chrome);
 }
 
+/* Danger surface: only for destructive actions. Red fill with the same dark
+   label as the other light surfaces, and no glow that would invite the click. */
+.btn--danger {
+	background-color: var(--color-danger);
+	color: var(--color-card-text);
+	box-shadow: none;
+}
+
+.btn--danger:hover {
+	background-color: var(--color-danger-strong);
+	box-shadow: none;
+}
+
 /* ==========================================================================
    Forms
    Shared by every form on the site: the field look, its states and the pieces

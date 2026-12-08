@@ -28,11 +28,10 @@ import PageHeader from '../components/PageHeader.astro';
 			</li>
 
 			<li class="account__item">
-				<article class="card card--glow account__card">
+				<a class="card card--glow account__card account__card--action" href="/cuenta/configuracion">
 					<h2 class="account__title">Configuración de la cuenta</h2>
-					<p class="account__text">Actualiza tus datos y tus preferencias.</p>
-					<span class="account__soon">Próximamente</span>
-				</article>
+					<p class="account__text">Actualiza tu correo, tu contraseña o elimina tu cuenta.</p>
+				</a>
 			</li>
 
 			<li class="account__item">
@@ -66,8 +65,8 @@ import PageHeader from '../components/PageHeader.astro';
 		padding: 28px 24px;
 	}
 
-	/* The three placeholder cards are not links yet, so they should not lift on
-	   hover; only the logout card is interactive. */
+	/* The remaining placeholder cards are not links yet, so they should not lift
+	   on hover; only the settings and logout cards are interactive. */
 	.account__card:not(.account__card--action):hover {
 		transform: none;
 		box-shadow: none;
