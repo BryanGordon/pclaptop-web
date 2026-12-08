@@ -12,11 +12,10 @@ import PageHeader from '../components/PageHeader.astro';
 	<div class="container account">
 		<ul class="account__grid">
 			<li class="account__item">
-				<article class="card card--glow account__card">
+				<a class="card card--glow account__card account__card--action" href="/cuenta/pedidos">
 					<h2 class="account__title">Mis pedidos</h2>
 					<p class="account__text">Consulta el estado y el historial de tus compras.</p>
-					<span class="account__soon">Próximamente</span>
-				</article>
+				</a>
 			</li>
 
 			<li class="account__item">
@@ -65,8 +64,8 @@ import PageHeader from '../components/PageHeader.astro';
 		padding: 28px 24px;
 	}
 
-	/* The remaining placeholder cards are not links yet, so they should not lift
-	   on hover; only the settings and logout cards are interactive. */
+	/* The remaining placeholder card is not a link yet, so it should not lift on
+	   hover; only the orders, settings and logout cards are interactive. */
 	.account__card:not(.account__card--action):hover {
 		transform: none;
 		box-shadow: none;

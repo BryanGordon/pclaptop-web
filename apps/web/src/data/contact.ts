@@ -31,6 +31,10 @@ export interface SocialLink {
   icon: string
 }
 
+/** Shared WhatsApp entry point used by the footer, contact and orders pages. */
+export const WHATSAPP_URL =
+  'https://api.whatsapp.com/send/?phone=593962520315&text=Hola%2C+estoy+en+la+web+necesito+ayuda.&type=phone_number&app_absent=0'
+
 /**
  * Social profiles shown in the footer and on the contact page.
  */
@@ -47,7 +51,7 @@ export const SOCIAL_LINKS: SocialLink[] = [
   },
   {
     label: 'WhatsApp',
-    href: 'https://api.whatsapp.com/send/?phone=593962520315&text=Hola%2C+estoy+en+la+web+necesito+ayuda.&type=phone_number&app_absent=0',
+    href: WHATSAPP_URL,
     icon: 'icon-whatsapp',
   },
 ]
