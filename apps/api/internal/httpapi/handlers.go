@@ -33,7 +33,7 @@ func (s *Server) products(w http.ResponseWriter, r *http.Request) {
 }
 
 // listProducts serves the catalogue, optionally narrowed with the query
-// filters: category, the tag facets, price range, offers and new arrivals.
+// filters and ordered by the sort parameter.
 func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
 	filter, err := parseProductQuery(r.URL.Query(), s.now())
 	if err != nil {

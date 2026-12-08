@@ -255,6 +255,51 @@ func TestListProductsFiltersByTagsAndPrice(t *testing.T) {
 	}
 }
 
+func TestListProductsSorts(t *testing.T) {
+	s := loadValid(t)
+	ctx := context.Background()
+
+	tests := []struct {
+		name string
+		sort store.ProductSort
+		want []string
+	}{
+		{
+			name: "name",
+			sort: store.SortName,
+			want: []string{"asus-tuf-a15", "asus-v16", "hp-omen-max-16", "lg-ultragear-24"},
+		},
+		{
+			name: "recent",
+			sort: store.SortRecent,
+			want: []string{"asus-v16", "asus-tuf-a15", "hp-omen-max-16", "lg-ultragear-24"},
+		},
+		{
+			name: "default keeps store order",
+			sort: store.SortDefault,
+			want: []string{"asus-tuf-a15", "lg-ultragear-24", "asus-v16", "hp-omen-max-16"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := s.ListProducts(ctx, store.ProductFilter{Sort: tt.sort})
+			if err != nil {
+				t.Fatalf("ListProducts: %v", err)
+			}
+			gotSlugs := slugs(got)
+			if len(gotSlugs) != len(tt.want) {
+				t.Fatalf("expected %v, got %v", tt.want, gotSlugs)
+			}
+			for i := range tt.want {
+				if gotSlugs[i] != tt.want[i] {
+					t.Fatalf("expected %v, got %v", tt.want, gotSlugs)
+				}
+			}
+		})
+	}
+}
+
 func TestGetProduct(t *testing.T) {
 	s := loadValid(t)
 	ctx := context.Background()

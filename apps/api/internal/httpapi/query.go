@@ -28,7 +28,8 @@ var multiValueParams = map[string]struct{}{
 
 // parseProductQuery turns the URL query into a store filter. It enforces the
 // endpoint's contract: only declared parameters, each with a value, repetition
-// only where it means something, slugs for tags and numbers for prices.
+// only where it means something, slugs for tags, numbers for prices and a known
+// sort value.
 //
 // Semantics: AND across different facets, OR within one facet. The vocabulary
 // check (a value the catalogue does not declare) runs afterwards, because it
@@ -46,7 +47,7 @@ func parseProductQuery(query url.Values, now time.Time) (store.ProductFilter, er
 			continue
 		}
 		switch name {
-		case "category", "priceMin", "priceMax", "offer", "new":
+		case "category", "priceMin", "priceMax", "offer", "new", "sort":
 			if len(values) > 1 {
 				return filter, fmt.Errorf("query parameter %q must not be repeated", name)
 			}
@@ -120,6 +121,17 @@ func parseProductQuery(query url.Values, now time.Time) (store.ProductFilter, er
 			filter.CreatedAfter = &cutoff
 		} else {
 			filter.CreatedBefore = &cutoff
+		}
+	}
+
+	if value, ok := query["sort"]; ok {
+		switch store.ProductSort(value[0]) {
+		case store.SortName:
+			filter.Sort = store.SortName
+		case store.SortRecent:
+			filter.Sort = store.SortRecent
+		default:
+			return filter, fmt.Errorf("query parameter %q must be %q or %q", "sort", store.SortName, store.SortRecent)
 		}
 	}
 

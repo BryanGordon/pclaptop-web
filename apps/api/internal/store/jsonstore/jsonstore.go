@@ -17,6 +17,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"sync"
 
 	"pclaptop/api/internal/catalog"
@@ -183,7 +185,39 @@ func (s *Store) ListProducts(_ context.Context, filter store.ProductFilter) ([]c
 		}
 		out = append(out, p)
 	}
+	sortProducts(out, filter.Sort)
 	return out, nil
+}
+
+// sortProducts applies the requested order after filtering. The empty sort and
+// any value this adapter does not know keep the store's natural order; the HTTP
+// layer rejects unknown values before they reach here.
+func sortProducts(products []catalog.Product, order store.ProductSort) {
+	switch order {
+	case store.SortName:
+		sort.SliceStable(products, func(i, j int) bool {
+			return productNameLess(products[i], products[j])
+		})
+	case store.SortRecent:
+		sort.SliceStable(products, func(i, j int) bool {
+			left, right := products[i], products[j]
+			if !left.CreatedAt.Equal(right.CreatedAt) {
+				return left.CreatedAt.After(right.CreatedAt)
+			}
+			return productNameLess(left, right)
+		})
+	}
+}
+
+// productNameLess compares the visible model name case-insensitively and falls
+// back to the slug so two products with the same name still have a stable order.
+func productNameLess(left, right catalog.Product) bool {
+	leftName := strings.ToLower(left.Model)
+	rightName := strings.ToLower(right.Model)
+	if leftName != rightName {
+		return leftName < rightName
+	}
+	return left.Slug < right.Slug
 }
 
 func matchesProduct(p catalog.Product, filter store.ProductFilter) bool {

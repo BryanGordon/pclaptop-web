@@ -581,7 +581,7 @@ func TestQueryTreatsAnEmptyQueryAsNoQuery(t *testing.T) {
 func TestQueryForwardsEveryFilterToTheStore(t *testing.T) {
 	st := seededStore()
 	target := "/api/v1/products?category=equipos&brand=asus&brand=hp&cpu=intel" +
-		"&gpuSeries=50&ram=16&storage=1tb&priceMin=500&priceMax=2000&offer=true&new=false"
+		"&gpuSeries=50&ram=16&storage=1tb&priceMin=500&priceMax=2000&offer=true&new=false&sort=name"
 	rec := do(t, newTestHandler(st), http.MethodGet, target, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -617,6 +617,28 @@ func TestQueryForwardsEveryFilterToTheStore(t *testing.T) {
 	}
 	if f.CreatedAfter != nil {
 		t.Fatalf("new=false must not set the lower bound: %+v", f.CreatedAfter)
+	}
+	if f.Sort != store.SortName {
+		t.Fatalf("sort not forwarded: %+v", f.Sort)
+	}
+}
+
+func TestQueryAcceptsSortValues(t *testing.T) {
+	cases := map[string]store.ProductSort{
+		"name":   store.SortName,
+		"recent": store.SortRecent,
+	}
+	for raw, want := range cases {
+		t.Run(raw, func(t *testing.T) {
+			st := seededStore()
+			rec := do(t, newTestHandler(st), http.MethodGet, "/api/v1/products?sort="+raw, nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+			}
+			if st.lastFilter.Sort != want {
+				t.Fatalf("expected sort %q, got %q", want, st.lastFilter.Sort)
+			}
+		})
 	}
 }
 
@@ -675,6 +697,8 @@ func TestQueryRejectsInvalidFilterValues(t *testing.T) {
 		"range is inverted":        "/api/v1/products?priceMin=2000&priceMax=1000",
 		"offer is not a flag":      "/api/v1/products?offer=yes",
 		"new is not a flag":        "/api/v1/products?new=1",
+		"unknown sort":             "/api/v1/products?sort=price",
+		"empty sort":               "/api/v1/products?sort=",
 		"empty tag value":          "/api/v1/products?brand=",
 		"empty repeated tag value": "/api/v1/products?storage=1tb&storage=",
 	}

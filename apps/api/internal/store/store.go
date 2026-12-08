@@ -56,6 +56,20 @@ type InvalidError struct {
 func (e InvalidError) Error() string { return e.Reason }
 func (e InvalidError) Unwrap() error { return ErrInvalid }
 
+// ProductSort names the order in which ListProducts returns the catalogue.
+// The empty value keeps the store's natural order, so callers that do not ask
+// for a sort keep the previous behaviour.
+type ProductSort string
+
+const (
+	// SortDefault keeps the store's natural order.
+	SortDefault ProductSort = ""
+	// SortName orders by model, case-insensitively, then by slug.
+	SortName ProductSort = "name"
+	// SortRecent orders by creation date, newest first, then by name.
+	SortRecent ProductSort = "recent"
+)
+
 // ProductFilter narrows a product list. The zero value means "every product",
 // so new filters can be added later without changing existing callers.
 //
@@ -84,11 +98,16 @@ type ProductFilter struct {
 	// PriceMin and PriceMax bound price.amount in major units.
 	PriceMin *float64
 	PriceMax *float64
+
+	// Sort orders the matching products. The zero value keeps the store's
+	// natural order; the adapter applies the same order after filtering.
+	Sort ProductSort
 }
 
 // Store is the catalogue source of truth as seen by the application.
 type Store interface {
-	// ListProducts returns the products matching filter, in a stable order.
+	// ListProducts returns the products matching filter, ordered by
+	// filter.Sort (or in the store's stable order when it is empty).
 	ListProducts(ctx context.Context, filter ProductFilter) ([]catalog.Product, error)
 	// GetProduct returns one product by slug, or ErrNotFound.
 	GetProduct(ctx context.Context, slug string) (catalog.Product, error)

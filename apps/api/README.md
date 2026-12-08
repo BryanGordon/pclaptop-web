@@ -80,7 +80,7 @@ survive a test run.
 | Method | Path | Answer |
 | --- | --- | --- |
 | `GET` | `/healthz` | `{ "status": "ok" }` |
-| `GET` | `/api/v1/products` (filters below) | `{ "data": [Product], "meta": { "count": n } }` |
+| `GET` | `/api/v1/products` (filters and sort below) | `{ "data": [Product], "meta": { "count": n } }` |
 | `POST` | `/api/v1/products` (body below) | `201`, `{ "data": Product }` + `Location` |
 | `GET` | `/api/v1/products/{slug}` | `{ "data": Product }` |
 | `PATCH` | `/api/v1/products/{slug}` (body below) | `200`, `{ "data": Product }` |
@@ -106,16 +106,21 @@ repeat:
 | `priceMin`, `priceMax` | number ≥ 0 | bounds on `price.amount` |
 | `offer` | `true`/`false` | the editorial offer flag |
 | `new` | `true`/`false` | created in the last 30 days |
+| `sort` | `name`/`recent` | alphabetical by model / newest `createdAt` first |
 
 Different parameters are ANDed and repeated values of the same facet are ORed, so
 `?brand=asus&brand=hp&ram=16` means "Asus or HP, with 16 GB". The price range
 always compares `price.amount`, never `offerPrice`, because the client filters by
 the price it shows as the reference price.
 
+Without `sort`, the list keeps the store order. `sort=name` orders by the visible
+model, case-insensitively; `sort=recent` orders by `createdAt`, newest first.
+Ties keep a deterministic order by model and slug.
+
 A typo (`?categroy=…`), an empty value, a repeated single-value parameter, a value
 the catalogue vocabulary does not declare, a non-slug tag, a non-numeric or
-negative price, or `priceMin > priceMax` answers `400 invalid_query` instead of a
-`200` carrying the whole catalogue. A declared value that matches nothing is still
+negative price, `priceMin > priceMax`, or an unknown `sort` value answers
+`400 invalid_query` instead of a `200` carrying the whole catalogue. A declared value that matches nothing is still
 a `200` with `"count": 0`, because that is a valid filter with no results, not an
 error. `/api/v1/categories` accepts no parameters at all; `/healthz` ignores its
 query string so probes can add cache-busters. A trailing `?` with nothing after it
@@ -345,8 +350,6 @@ pnpm contracts:check   # validates the running API against the zod schemas
 - No catalogue data is committed; the files are created when the real content
   arrives.
 - The front-end does not call the API yet.
-- No sorting: the list keeps the store order. `sort`/`order` parameters are a
-  later phase.
 - No authentication: the write endpoints are open until the CMS brings auth.
 - No `PUT`: records are created, read, edited with `PATCH` and deleted. `DELETE`
   of a category still referenced by a product answers `409`; delete or move its
