@@ -3,12 +3,15 @@ export interface Props {
 	title: string;
 	description?: string;
 	eyebrow?: string;
+	align?: 'start' | 'center';
 }
 
-const { title, description, eyebrow } = Astro.props;
+const { title, description, eyebrow, align = 'start' } = Astro.props;
 ---
 
-<header class="page-header container">
+<header
+	class:list={['page-header', 'container', { 'page-header--center': align === 'center' }]}
+>
 	{eyebrow && <p class="eyebrow">{eyebrow}</p>}
 	<h1>{title}</h1>
 	{description && <p class="lead">{description}</p>}
@@ -24,5 +27,14 @@ const { title, description, eyebrow } = Astro.props;
 
 	.page-header .lead {
 		max-width: 60ch;
+	}
+
+	.page-header--center {
+		justify-items: center;
+		text-align: center;
+	}
+
+	.page-header--center .lead {
+		margin-inline: auto;
 	}
 </style>

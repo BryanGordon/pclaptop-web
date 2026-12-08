@@ -44,14 +44,14 @@ const isActive = (href: string) =>
 			</ul>
 		</nav>
 
-		<!-- Slots reservados: login y carrito se conectan en una entrega posterior -->
+		<!-- The cart is still a reserved slot; login links to the account entry. -->
 		<div class="navbar__actions">
-			<button class="navbar__action" type="button" disabled title="Iniciar sesión (próximamente)">
+			<a class="navbar__action" href="/login" title="Iniciar sesión">
 				<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 					<use href="/icons.svg#icon-login"></use>
 				</svg>
 				<span class="visually-hidden">Iniciar sesión</span>
-			</button>
+			</a>
 			<button class="navbar__action" type="button" disabled title="Carrito (próximamente)">
 				<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 					<use href="/icons.svg#icon-cart"></use>

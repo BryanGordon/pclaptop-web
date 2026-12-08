@@ -1,0 +1,93 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+---
+
+<BaseLayout title="Iniciar sesión" description="Accede a tu cuenta de PC Laptop.">
+	<PageHeader title="Iniciar sesión" align="center" />
+
+	<div class="container login">
+		<!-- No endpoint yet: the form validates natively and redirects to the
+		     account page until the backend auth exists. -->
+		<!-- `method="post"` keeps the password out of the URL if the script ever
+		     fails before the handler runs. -->
+		<form class="form login__form" id="login-form" method="post">
+			<div class="form__field">
+				<label class="form__label" for="login-email">Correo electrónico</label>
+				<input
+					class="form__control"
+					id="login-email"
+					name="email"
+					type="email"
+					autocomplete="email"
+					required
+				/>
+			</div>
+
+			<div class="form__field">
+				<label class="form__label" for="login-password">Contraseña</label>
+				<input
+					class="form__control"
+					id="login-password"
+					name="password"
+					type="password"
+					autocomplete="current-password"
+					required
+				/>
+			</div>
+
+			<div class="form__actions">
+				<button class="btn btn--primary btn--night" type="submit">Iniciar sesión</button>
+				<p class="form__note">La autenticación se conecta cuando esté listo el backend.</p>
+			</div>
+		</form>
+	</div>
+</BaseLayout>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('#login-form')
+
+  if (form) {
+    // Native validation runs before `submit`, so reaching this handler means
+    // both fields are valid. There is no auth endpoint yet: the UI redirects
+    // to the account page so the flow can be reviewed.
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      window.location.href = '/cuenta'
+    })
+  }
+</script>
+
+<style>
+	.login {
+		padding-bottom: calc(var(--section-space) * 2);
+	}
+
+	.login__form {
+		width: min(480px, 100%);
+		margin-inline: auto;
+		padding: 32px;
+		background-color: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-card);
+	}
+
+	/* The shared control sits on `--color-surface`; lift it one step so it still
+	   reads as a field inside this surface panel. */
+	.login__form .form__control {
+		background-color: var(--color-surface-raised);
+	}
+
+	/* Stack the action and its note: side by side the button label wrapped and
+	   the primary action lost its weight. */
+	.login__form .form__actions {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	/* No glow on the login action: the form is the focus, not the button. */
+	.login__form .btn,
+	.login__form .btn:hover {
+		box-shadow: none;
+	}
+</style>
