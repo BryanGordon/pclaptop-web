@@ -32,12 +32,22 @@ export interface SocialLink {
 }
 
 /**
- * Social profiles shown in the footer and on the contact page. `href` is a
- * placeholder until the client provides the real accounts; only the URLs need
- * to change.
+ * Social profiles shown in the footer and on the contact page.
  */
 export const SOCIAL_LINKS: SocialLink[] = [
-  { label: 'Instagram', href: '#', icon: 'icon-instagram' },
-  { label: 'Facebook', href: '#', icon: 'icon-facebook' },
-  { label: 'WhatsApp', href: '#', icon: 'icon-whatsapp' },
+  {
+    label: 'Instagram',
+    href: 'https://www.instagram.com/pclaptop.ec',
+    icon: 'icon-instagram',
+  },
+  {
+    label: 'Facebook',
+    href: 'https://www.facebook.com/pclaptopquito/',
+    icon: 'icon-facebook',
+  },
+  {
+    label: 'WhatsApp',
+    href: 'https://api.whatsapp.com/send/?phone=593962520315&text=Hola%2C+estoy+en+la+web+necesito+ayuda.&type=phone_number&app_absent=0',
+    icon: 'icon-whatsapp',
+  },
 ]

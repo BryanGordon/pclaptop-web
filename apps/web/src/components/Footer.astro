@@ -65,7 +65,7 @@ const year = new Date().getFullYear();
 				{
 					SOCIAL_LINKS.map((social) => (
 						<li>
-							<a class="footer__social-link" href={social.href} aria-label={social.label}>
+							<a class="footer__social-link" href={social.href} target="_blank" rel="noopener noreferrer" aria-label={social.label}>
 								<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 									<use href={`/icons.svg#${social.icon}`}></use>
 								</svg>

@@ -71,7 +71,7 @@ import { CONTACT, SOCIAL_LINKS } from '../data/contact';
 				{
 					SOCIAL_LINKS.map((social) => (
 						<li>
-							<a class="social__link" href={social.href} aria-label={social.label}>
+							<a class="social__link" href={social.href} target="_blank" rel="noopener noreferrer" aria-label={social.label}>
 								<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 									<use href={`/icons.svg#${social.icon}`}></use>
 								</svg>
