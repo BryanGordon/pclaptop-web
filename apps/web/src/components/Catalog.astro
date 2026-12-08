@@ -332,7 +332,8 @@ const offerCount = products.filter((product) => product.onOffer).length
 		cursor: pointer;
 	}
 
-	.filter__option:hover {
+	.filter__option:hover,
+	.filter__option:focus-within {
 		color: var(--color-text);
 	}
 
@@ -341,6 +342,11 @@ const offerCount = products.filter((product) => product.onOffer).length
 		width: 16px;
 		height: 16px;
 		accent-color: var(--color-card);
+	}
+
+	.filter__checkbox:focus-visible {
+		outline: 2px solid var(--color-card);
+		outline-offset: 2px;
 	}
 
 	.filter__option-label {
