@@ -40,7 +40,12 @@ import { formatPrice } from '../utils/format'
 								</ul>
 
 								<div class="offer__footer">
-									<p class="offer__price">{formatPrice(offer.price)}</p>
+									<p class="offer__price">
+										<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+											<use href="/icons.svg#icon-offers"></use>
+										</svg>
+										{formatPrice(offer.price)}
+									</p>
 									<span class="offer__cta">Ver producto</span>
 								</div>
 							</div>
@@ -163,12 +168,21 @@ if (grid && cards.length > 0 && !reduceMotion) {
 	}
 
 	.offer__price {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
 		color: var(--color-card-title);
 		font-family: var(--font-display);
 		font-size: 30px;
 		font-weight: 700;
 		letter-spacing: -0.02em;
 		line-height: 1;
+	}
+
+	.offer__price svg {
+		width: 24px;
+		height: 24px;
+		flex-shrink: 0;
 	}
 
 	.offer__cta {

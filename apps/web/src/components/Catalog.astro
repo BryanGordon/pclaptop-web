@@ -18,7 +18,12 @@ const { eyebrow, title, description, countText, filtersLabel, filtersNote } = As
 <div class="container catalog">
 	<aside class="catalog__filters" aria-label={filtersLabel}>
 		<div class="placeholder-panel">
-			<strong>Filtros</strong>
+			<strong class="catalog__filters-title">
+				<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+					<use href="/icons.svg#icon-filter"></use>
+				</svg>
+				Filtros
+			</strong>
 			<p>{filtersNote}</p>
 		</div>
 	</aside>
@@ -47,6 +52,17 @@ const { eyebrow, title, description, countText, filtersLabel, filtersNote } = As
 	.catalog__filters .placeholder-panel {
 		padding: 24px;
 		font-size: var(--text-sm);
+	}
+
+	.catalog__filters-title {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.catalog__filters-title svg {
+		width: 18px;
+		height: 18px;
 	}
 
 	.catalog__main {

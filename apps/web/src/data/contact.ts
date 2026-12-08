@@ -24,3 +24,20 @@ export const CONTACT = {
   mapHref:
     'https://www.openstreetmap.org/?mlat=-0.183873&mlon=-78.4847027#map=16/-0.183873/-78.4847027',
 }
+
+export interface SocialLink {
+  label: string
+  href: string
+  icon: string
+}
+
+/**
+ * Social profiles shown in the footer and on the contact page. `href` is a
+ * placeholder until the client provides the real accounts; only the URLs need
+ * to change.
+ */
+export const SOCIAL_LINKS: SocialLink[] = [
+  { label: 'Instagram', href: '#', icon: 'icon-instagram' },
+  { label: 'Facebook', href: '#', icon: 'icon-facebook' },
+  { label: 'WhatsApp', href: '#', icon: 'icon-whatsapp' },
+]

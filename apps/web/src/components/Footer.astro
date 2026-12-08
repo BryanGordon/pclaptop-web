@@ -1,7 +1,7 @@
 ---
 import logo from '@media/logo.jpg';
 import { NAV_ITEMS, PRODUCT_CATEGORIES, SITE_NAME, SITE_TAGLINE } from '../consts';
-import { CONTACT } from '../data/contact';
+import { CONTACT, SOCIAL_LINKS } from '../data/contact';
 
 const year = new Date().getFullYear();
 ---
@@ -59,6 +59,20 @@ const year = new Date().getFullYear();
 				<li><a class="footer__link" href={CONTACT.phoneHref}>{CONTACT.phone}</a></li>
 				<li><a class="footer__link" href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a></li>
 				<li><a class="footer__link" href="/contacto">Ver direcciones</a></li>
+			</ul>
+
+			<ul class="footer__social" aria-label="Redes sociales">
+				{
+					SOCIAL_LINKS.map((social) => (
+						<li>
+							<a class="footer__social-link" href={social.href} aria-label={social.label}>
+								<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+									<use href={`/icons.svg#${social.icon}`}></use>
+								</svg>
+							</a>
+						</li>
+					))
+				}
 			</ul>
 		</div>
 	</div>
@@ -166,6 +180,34 @@ const year = new Date().getFullYear();
 		text-decoration: underline;
 		text-underline-offset: 4px;
 		transform: translateX(3px);
+	}
+
+	.footer__social {
+		display: flex;
+		gap: 10px;
+		margin-top: 18px;
+	}
+
+	.footer__social-link {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		border-radius: var(--radius-pill);
+		transition:
+			background-color var(--transition-base),
+			transform var(--transition-base);
+	}
+
+	.footer__social-link:hover {
+		background-color: rgb(1 13 38 / 20%);
+		transform: translateY(-2px);
+	}
+
+	.footer__social-link svg {
+		width: 18px;
+		height: 18px;
 	}
 
 	.footer__bottom {
