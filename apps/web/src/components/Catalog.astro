@@ -1,36 +1,257 @@
 ---
 import PageHeader from './PageHeader.astro'
+import { buildFilterGroups, type FilterableProduct } from '../data/filters'
 
 export interface Props {
 	eyebrow?: string
 	title: string
 	description?: string
-	countText: string
+	products: FilterableProduct[]
+	countSingular: string
+	countPlural: string
 	filtersLabel: string
-	filtersNote: string
 }
 
-const { eyebrow, title, description, countText, filtersLabel, filtersNote } = Astro.props
+const { eyebrow, title, description, products, countSingular, countPlural, filtersLabel } =
+	Astro.props
+const total = products.length
+const countText = `${total} ${total === 1 ? countSingular : countPlural} ${total === 1 ? 'disponible' : 'disponibles'}`
+const filterGroups = buildFilterGroups(products)
+const offerCount = products.filter((product) => product.onOffer).length
 ---
 
 <PageHeader eyebrow={eyebrow} title={title} description={description} />
 
-<div class="container catalog">
+<div class="container catalog" data-catalog>
 	<aside class="catalog__filters" aria-label={filtersLabel}>
-		<div class="placeholder-panel">
-			<strong>Filtros</strong>
-			<p>{filtersNote}</p>
+		<div class="catalog__filters-panel">
+			<h2 class="catalog__filters-title">Filtros</h2>
+
+			{
+				filterGroups.map((group) => (
+					<details class="filter">
+						<summary class="filter__toggle">
+							<span>{group.label}</span>
+							<span class="filter__chevron" aria-hidden="true" />
+						</summary>
+						<div class="filter__panel">
+							{group.options.map((option) => (
+								<label class="filter__option">
+									<input
+										class="filter__checkbox"
+										type="checkbox"
+										value={option.value}
+										data-filter-key={group.key}
+									/>
+									<span class="filter__option-label">{option.label}</span>
+									<span class="filter__option-count">{option.count}</span>
+								</label>
+							))}
+						</div>
+					</details>
+				))
+			}
+
+			{
+				offerCount > 0 && (
+					<details class="filter">
+						<summary class="filter__toggle">
+							<span>Ofertas</span>
+							<span class="filter__chevron" aria-hidden="true" />
+						</summary>
+						<div class="filter__panel">
+							<label class="filter__option">
+								<input
+									class="filter__checkbox"
+									type="checkbox"
+									value="true"
+									data-filter-key="offer"
+								/>
+								<span class="filter__option-label">Solo ofertas</span>
+								<span class="filter__option-count">{offerCount}</span>
+							</label>
+						</div>
+					</details>
+				)
+			}
+
+			<details class="filter">
+				<summary class="filter__toggle">
+					<span>Precio</span>
+					<span class="filter__chevron" aria-hidden="true" />
+				</summary>
+				<div class="filter__panel filter__panel--price">
+					<div class="filter__price-field">
+						<label for="filter-price-min">Desde</label>
+						<div class="filter__price-control">
+							<input
+								id="filter-price-min"
+								class="filter__price-input"
+								type="number"
+								min="0"
+								step="10"
+								inputmode="numeric"
+								data-price-min
+							/>
+							<div class="filter__stepper">
+								<button
+									class="filter__step"
+									type="button"
+									data-price-step="up"
+									aria-label="Aumentar precio mínimo"
+								></button>
+								<button
+									class="filter__step"
+									type="button"
+									data-price-step="down"
+									aria-label="Disminuir precio mínimo"
+								></button>
+							</div>
+						</div>
+					</div>
+					<div class="filter__price-field">
+						<label for="filter-price-max">Hasta</label>
+						<div class="filter__price-control">
+							<input
+								id="filter-price-max"
+								class="filter__price-input"
+								type="number"
+								min="0"
+								step="10"
+								inputmode="numeric"
+								data-price-max
+							/>
+							<div class="filter__stepper">
+								<button
+									class="filter__step"
+									type="button"
+									data-price-step="up"
+									aria-label="Aumentar precio máximo"
+								></button>
+								<button
+									class="filter__step"
+									type="button"
+									data-price-step="down"
+									aria-label="Disminuir precio máximo"
+								></button>
+							</div>
+						</div>
+					</div>
+				</div>
+			</details>
+
+			<button class="filter__clear" type="button" data-filter-clear>Limpiar filtros</button>
 		</div>
 	</aside>
 
 	<div class="catalog__main">
 		<slot name="above-results" />
-		<p class="catalog__count">{countText}</p>
+		<p
+			class="catalog__count"
+			data-catalog-count
+			data-count-singular={countSingular}
+			data-count-plural={countPlural}
+			aria-live="polite"
+		>
+			{countText}
+		</p>
 		<div class="catalog__grid">
 			<slot />
 		</div>
+		<p class="catalog__empty" data-catalog-empty hidden>No hay productos con esos filtros.</p>
 	</div>
 </div>
+
+<script>
+  const catalog = document.querySelector<HTMLElement>('[data-catalog]')
+
+  if (catalog) {
+    const cards = Array.from(catalog.querySelectorAll<HTMLElement>('.product-card'))
+    const checkboxes = Array.from(catalog.querySelectorAll<HTMLInputElement>('[data-filter-key]'))
+    const priceMin = catalog.querySelector<HTMLInputElement>('[data-price-min]')
+    const priceMax = catalog.querySelector<HTMLInputElement>('[data-price-max]')
+    const count = catalog.querySelector<HTMLElement>('[data-catalog-count]')
+    const empty = catalog.querySelector<HTMLElement>('[data-catalog-empty]')
+    const clear = catalog.querySelector<HTMLButtonElement>('[data-filter-clear]')
+    const singular = count?.dataset.countSingular ?? 'resultado'
+    const plural = count?.dataset.countPlural ?? 'resultados'
+
+    const selected = (key: string) =>
+      checkboxes.filter((checkbox) => checkbox.dataset.filterKey === key && checkbox.checked)
+
+    const matches = (card: HTMLElement) => {
+      for (const key of ['brand', 'cpu', 'gpuSeries', 'ram'] as const) {
+        const values = selected(key).map((checkbox) => checkbox.value)
+        if (values.length > 0 && !values.includes(card.dataset[key] ?? '')) return false
+      }
+
+      const storage = selected('storage').map((checkbox) => checkbox.value)
+      if (storage.length > 0) {
+        const cardStorage = (card.dataset.storage ?? '').split(' ').filter(Boolean)
+        if (!storage.some((value) => cardStorage.includes(value))) return false
+      }
+
+      if (selected('offer').length > 0 && card.dataset.offer !== 'true') return false
+
+      const min = priceMin?.value ? Number(priceMin.value) : null
+      const max = priceMax?.value ? Number(priceMax.value) : null
+      const price = Number(card.dataset.price)
+
+      if (min !== null && Number.isFinite(min) && price < min) return false
+      if (max !== null && Number.isFinite(max) && price > max) return false
+
+      return true
+    }
+
+    const apply = () => {
+      let visible = 0
+
+      for (const card of cards) {
+        const match = matches(card)
+        card.hidden = !match
+        if (match) visible += 1
+      }
+
+      if (count) {
+        count.textContent = `${visible} ${visible === 1 ? singular : plural} ${visible === 1 ? 'disponible' : 'disponibles'}`
+      }
+
+      if (empty) empty.hidden = visible !== 0
+    }
+
+    checkboxes.forEach((checkbox) => checkbox.addEventListener('change', apply))
+    priceMin?.addEventListener('input', apply)
+    priceMax?.addEventListener('input', apply)
+
+    const steppers = Array.from(catalog.querySelectorAll<HTMLButtonElement>('[data-price-step]'))
+
+    steppers.forEach((stepper) => {
+      stepper.addEventListener('click', () => {
+        const input = stepper
+          .closest('.filter__price-control')
+          ?.querySelector<HTMLInputElement>('input')
+        if (!input) return
+
+        const step = Number(input.step) || 1
+        const current = input.value ? Number(input.value) : 0
+        const direction = stepper.dataset.priceStep === 'up' ? 1 : -1
+        const next = Math.max(0, current + direction * step)
+
+        input.value = String(next)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    })
+
+    clear?.addEventListener('click', () => {
+      checkboxes.forEach((checkbox) => {
+        checkbox.checked = false
+      })
+      if (priceMin) priceMin.value = ''
+      if (priceMax) priceMax.value = ''
+      apply()
+    })
+  }
+</script>
 
 <style>
 	.catalog {
@@ -44,9 +265,202 @@ const { eyebrow, title, description, countText, filtersLabel, filtersNote } = As
 		padding-bottom: calc(var(--section-space) * 2);
 	}
 
-	.catalog__filters .placeholder-panel {
+	.catalog__filters-panel {
 		padding: 24px;
+		background-color: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-card);
+	}
+
+	.catalog__filters-title {
+		margin-bottom: 8px;
+		font-size: var(--text-lg);
+	}
+
+	.filter {
+		border-top: 1px solid var(--color-border);
+	}
+
+	.filter__toggle {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 14px 0;
+		cursor: pointer;
+		font-family: var(--font-display);
+		font-size: var(--text-base);
+		font-weight: 600;
+		list-style: none;
+	}
+
+	.filter__toggle::-webkit-details-marker {
+		display: none;
+	}
+
+	.filter__toggle:focus-visible {
+		outline: 2px solid var(--color-card);
+		outline-offset: 4px;
+	}
+
+	.filter__chevron {
+		flex-shrink: 0;
+		width: 8px;
+		height: 8px;
+		border-right: 2px solid currentcolor;
+		border-bottom: 2px solid currentcolor;
+		transform: rotate(45deg);
+		transition: transform var(--transition-base);
+	}
+
+	.filter[open] .filter__chevron {
+		transform: rotate(-135deg);
+	}
+
+	.filter__panel {
+		display: grid;
+		gap: 10px;
+		padding-bottom: 16px;
+	}
+
+	.filter__option {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		color: var(--color-text-muted);
 		font-size: var(--text-sm);
+		cursor: pointer;
+	}
+
+	.filter__option:hover {
+		color: var(--color-text);
+	}
+
+	.filter__checkbox {
+		flex-shrink: 0;
+		width: 16px;
+		height: 16px;
+		accent-color: var(--color-card);
+	}
+
+	.filter__option-label {
+		flex: 1;
+	}
+
+	.filter__option-count {
+		color: var(--color-text-muted);
+		font-size: var(--text-xs);
+	}
+
+	.filter__panel--price {
+		grid-template-columns: 1fr 1fr;
+		gap: 12px;
+	}
+
+	.filter__price-field {
+		display: grid;
+		gap: 6px;
+		color: var(--color-text-muted);
+		font-size: var(--text-xs);
+	}
+
+	.filter__price-control {
+		position: relative;
+		display: flex;
+	}
+
+	.filter__price-input {
+		width: 100%;
+		padding: 10px 34px 10px 12px;
+		appearance: textfield;
+		-moz-appearance: textfield;
+		background-color: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-image);
+		color: var(--color-text);
+		transition: border-color var(--transition-base);
+	}
+
+	.filter__price-input::-webkit-inner-spin-button,
+	.filter__price-input::-webkit-outer-spin-button {
+		margin: 0;
+		-webkit-appearance: none;
+	}
+
+	.filter__price-input:hover {
+		border-color: rgb(242 242 242 / 24%);
+	}
+
+	.filter__price-input:focus-visible {
+		border-color: var(--color-card);
+		outline: 2px solid var(--color-card);
+	}
+
+	.filter__stepper {
+		position: absolute;
+		inset: 1px 1px 1px auto;
+		display: flex;
+		flex-direction: column;
+		width: 28px;
+		overflow: hidden;
+		background-color: var(--color-surface);
+		border-left: 1px solid var(--color-border);
+		border-radius: 0 var(--radius-image) var(--radius-image) 0;
+	}
+
+	.filter__step {
+		flex: 1;
+		display: grid;
+		place-items: center;
+		padding: 0;
+		background: none;
+		border: 0;
+		color: var(--color-text-muted);
+		cursor: pointer;
+	}
+
+	.filter__step + .filter__step {
+		border-top: 1px solid var(--color-border);
+	}
+
+	.filter__step:hover {
+		background-color: var(--color-surface-hover);
+		color: var(--color-text);
+	}
+
+	.filter__step:focus-visible {
+		outline: 2px solid var(--color-card);
+		outline-offset: -2px;
+	}
+
+	.filter__step::before {
+		content: '';
+		width: 6px;
+		height: 6px;
+		border-top: 2px solid currentcolor;
+		border-right: 2px solid currentcolor;
+		transform: rotate(-45deg);
+	}
+
+	.filter__step[data-price-step='down']::before {
+		transform: rotate(135deg);
+	}
+
+	.filter__clear {
+		margin-top: 16px;
+		padding: 0;
+		background: none;
+		border: 0;
+		color: var(--color-heading);
+		font: inherit;
+		font-size: var(--text-sm);
+		font-weight: 600;
+		cursor: pointer;
+		text-align: left;
+	}
+
+	.filter__clear:hover {
+		text-decoration: underline;
 	}
 
 	.catalog__main {
@@ -63,5 +477,14 @@ const { eyebrow, title, description, countText, filtersLabel, filtersNote } = As
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: var(--gap);
+	}
+
+	.catalog__grid > :global([hidden]) {
+		display: none;
+	}
+
+	.catalog__empty {
+		color: var(--color-text-muted);
+		font-size: var(--text-sm);
 	}
 </style>

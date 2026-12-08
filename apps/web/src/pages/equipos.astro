@@ -3,8 +3,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Catalog from '../components/Catalog.astro';
 import ProductCard from '../components/ProductCard.astro';
 import { PRODUCTS, productHref } from '../data/products'
-
-const countText = `${PRODUCTS.length} ${PRODUCTS.length === 1 ? 'equipo' : 'equipos'} disponibles`
 ---
 
 <BaseLayout title="Equipos" description="Todos los equipos disponibles en PC Laptop.">
@@ -12,9 +10,10 @@ const countText = `${PRODUCTS.length} ${PRODUCTS.length === 1 ? 'equipo' : 'equi
 		eyebrow="Catálogo"
 		title="Equipos"
 		description="Todos los equipos disponibles, con su ficha técnica completa."
-		countText={countText}
+		products={PRODUCTS}
+		countSingular="equipo"
+		countPlural="equipos"
 		filtersLabel="Filtros de productos"
-		filtersNote="Marca, procesador, memoria y rango de precio llegan en la siguiente entrega."
 	>
 		{
 			PRODUCTS.map((product) => (

@@ -20,7 +20,6 @@ export function getStaticPaths() {
 const { slug } = Astro.props;
 const category = getOtherCategory(slug);
 const products = getCategoryProducts(slug);
-const countText = `${products.length} ${products.length === 1 ? 'producto disponible' : 'productos disponibles'}`;
 const categoryName = category.label.toLowerCase();
 ---
 
@@ -32,9 +31,10 @@ const categoryName = category.label.toLowerCase();
 		eyebrow="Otros productos"
 		title={category.label}
 		description={category.description}
-		countText={countText}
+		products={products}
+		countSingular="producto"
+		countPlural="productos"
 		filtersLabel={`Filtros de ${categoryName}`}
-		filtersNote="Marca, tipo y rango de precio llegan en la siguiente entrega."
 	>
 		<a slot="above-results" class="category-back" href="/otros-productos">Volver atrás</a>
 		{

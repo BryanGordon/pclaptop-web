@@ -1,4 +1,5 @@
 import type { ImageMetadata } from 'astro'
+import type { ProductTags } from './filters'
 import vivobook15 from '@media/pcs/Asus Vivobook 15; Intel Core 7 150U; 16GB RAM; 512GB SSD; 15.6_ FHD; W11; Garantía 2 años.webp'
 import tufA15 from '@media/pcs/Asus TUF A15; AMD Ryzen 7 7435HS; NVIDIA RTX 3050 4GB; 8GB RAM; 512GB SSD; 15.6_ FHD 144HZ; W11.webp'
 import v16 from '@media/pcs/Asus V16; INTEL CORE 7 240H; NVIDIA RTX 5060 8GB; 16GB RAM; 1TB SSD; 16_ WUXGA 144HZ; W11; Garantía.webp'
@@ -12,6 +13,8 @@ export interface Product {
   model: string
   /** Provisional price in USD. Replace with the real catalog price. */
   price: number
+  tags?: ProductTags
+  onOffer?: boolean
   specs: string[]
   image: ImageMetadata
   imageAlt: string
@@ -35,6 +38,12 @@ export const PRODUCTS: Product[] = [
     slug: 'asus-vivobook-15',
     model: 'Asus Vivobook 15',
     price: 950,
+    tags: {
+      brand: 'asus',
+      cpu: 'intel',
+      ram: '16',
+      storage: ['512gb'],
+    },
     specs: [
       'Intel Core 7 150U',
       '16GB RAM',
@@ -50,6 +59,14 @@ export const PRODUCTS: Product[] = [
     slug: 'asus-tuf-a15',
     model: 'Asus TUF A15',
     price: 1450,
+    tags: {
+      brand: 'asus',
+      cpu: 'amd',
+      gpuSeries: '30',
+      ram: '8',
+      storage: ['512gb'],
+    },
+    onOffer: true,
     specs: [
       'AMD Ryzen 7 7435HS',
       'NVIDIA RTX 3050 4GB',
@@ -65,6 +82,14 @@ export const PRODUCTS: Product[] = [
     slug: 'asus-v16',
     model: 'Asus V16',
     price: 1500,
+    tags: {
+      brand: 'asus',
+      cpu: 'intel',
+      gpuSeries: '50',
+      ram: '16',
+      storage: ['1tb'],
+    },
+    onOffer: true,
     specs: [
       'Intel Core 7 240H',
       'NVIDIA RTX 5060 8GB',
@@ -80,6 +105,14 @@ export const PRODUCTS: Product[] = [
     slug: 'asus-rog-strix-g16',
     model: 'Asus ROG Strix G16',
     price: 1650,
+    tags: {
+      brand: 'asus',
+      cpu: 'amd',
+      gpuSeries: '50',
+      ram: '16',
+      storage: ['1tb'],
+    },
+    onOffer: true,
     specs: [
       'AMD Ryzen 9 8940HX',
       'NVIDIA RTX 5070 8GB',
@@ -95,6 +128,13 @@ export const PRODUCTS: Product[] = [
     slug: 'alienware-aurora-16',
     model: 'Alienware Aurora 16',
     price: 1750,
+    tags: {
+      brand: 'alienware',
+      cpu: 'intel',
+      gpuSeries: '50',
+      ram: '16',
+      storage: ['1tb'],
+    },
     specs: [
       'Intel Core 9 270H Serie 2',
       'NVIDIA RTX 5060 8GB',
@@ -109,6 +149,13 @@ export const PRODUCTS: Product[] = [
     slug: 'asus-rog-strix-gm700',
     model: 'Desktop Asus ROG Strix GM700',
     price: 2100,
+    tags: {
+      brand: 'asus',
+      cpu: 'amd',
+      gpuSeries: '50',
+      ram: '32',
+      storage: ['1tb'],
+    },
     specs: [
       'AMD Ryzen 8 8700F',
       'NVIDIA RTX 5060 8GB',
@@ -122,6 +169,13 @@ export const PRODUCTS: Product[] = [
     slug: 'hp-omen-max-16',
     model: 'HP Omen Max 16',
     price: 3400,
+    tags: {
+      brand: 'hp',
+      cpu: 'intel',
+      gpuSeries: '50',
+      ram: '64',
+      storage: ['over-1tb'],
+    },
     specs: [
       'Intel Core Ultra 9 275HX',
       'NVIDIA RTX 5090 24GB',
