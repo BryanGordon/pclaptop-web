@@ -1,0 +1,253 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import { INVOICES } from '../../data/invoices';
+import { formatDate, formatPrice } from '../../utils/format';
+---
+
+<BaseLayout title="Mis facturas" description="Consulta y descarga las facturas de tus pedidos en PC Laptop.">
+	<PageHeader
+		title="Mis facturas"
+		description="Revisa el detalle de tus compras y descarga la factura de cada pedido."
+	/>
+
+	<div class="container invoices">
+		<a class="invoices__back" href="/cuenta">← Volver a mi cuenta</a>
+
+		<ul class="invoices__grid">
+			{INVOICES.map((invoice) => (
+				<li class="invoices__item">
+					<article class="card card--glow invoice">
+						<div class="invoice__identity">
+							<span class="invoice__label">Factura</span>
+							<strong class="invoice__number">{invoice.number}</strong>
+							<span class="invoice__order">
+								Pedido <strong>#{invoice.orderId}</strong>
+							</span>
+						</div>
+
+						<dl class="invoice__details">
+							<div class="invoice__detail">
+								<dt class="invoice__detail-label">Fecha</dt>
+								<dd class="invoice__detail-value">
+									<time datetime={invoice.date}>{formatDate(invoice.date)}</time>
+								</dd>
+							</div>
+							<div class="invoice__detail">
+								<dt class="invoice__detail-label">Forma de pago</dt>
+								<dd class="invoice__detail-value">{invoice.paymentMethod}</dd>
+							</div>
+						</dl>
+
+						<div class="invoice__action">
+							<div class="invoice__amount-block">
+								<span class="invoice__amount-label">Total pagado</span>
+								<span class="invoice__amount">{formatPrice(invoice.amount)}</span>
+							</div>
+
+							<a
+								class="btn btn--ghost-emphasis invoice__download"
+								href={`/facturas/${invoice.number}.pdf`}
+								download
+								aria-label={`Descargar factura ${invoice.number}`}
+							>
+								<svg class="invoice__download-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+									<use href="/icons.svg#icon-download"></use>
+								</svg>
+								Descargar
+							</a>
+						</div>
+					</article>
+				</li>
+			))}
+		</ul>
+
+		<p class="invoices__note">Las facturas se conectarán cuando esté listo el backend.</p>
+	</div>
+</BaseLayout>
+
+<style>
+	.invoices {
+		padding-bottom: calc(var(--section-space) * 2);
+	}
+
+	.invoices__back {
+		display: inline-flex;
+		margin-bottom: var(--gap);
+		color: var(--color-text-muted);
+		font-size: var(--text-sm);
+	}
+
+	.invoices__back:hover {
+		color: var(--color-heading);
+	}
+
+	.invoices__grid {
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: var(--gap);
+		align-items: start;
+	}
+
+	.invoices__item {
+		display: flex;
+	}
+
+	.invoice {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) auto;
+		grid-template-areas: 'identity details action';
+		align-items: center;
+		gap: 24px 40px;
+		width: 100%;
+		min-width: 0;
+		min-height: 200px;
+		padding: 24px 28px;
+	}
+
+	.invoice__identity {
+		display: flex;
+		grid-area: identity;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+	}
+
+	.invoice__label {
+		color: var(--color-card-muted);
+		font-size: var(--text-xs);
+		font-weight: 700;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+	}
+
+	.invoice__number {
+		color: var(--color-card-title);
+		font-family: var(--font-display);
+		font-size: clamp(2.5rem, 4vw, 3.5rem);
+		line-height: 1;
+		letter-spacing: -0.04em;
+	}
+
+	.invoice__order {
+		color: var(--color-card-text);
+		font-size: var(--text-sm);
+	}
+
+	.invoice__order strong {
+		font-weight: 700;
+	}
+
+	.invoice__details {
+		display: grid;
+		grid-area: details;
+		gap: 10px;
+		min-width: 0;
+	}
+
+	.invoice__detail {
+		display: grid;
+		gap: 2px;
+	}
+
+	.invoice__detail-label,
+	.invoice__amount-label {
+		color: var(--color-card-muted);
+		font-size: var(--text-xs);
+		font-weight: 700;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+	}
+
+	.invoice__detail-value {
+		color: var(--color-card-text);
+		font-size: var(--text-sm);
+	}
+
+	.invoice__action {
+		display: flex;
+		grid-area: action;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 12px;
+	}
+
+	.invoice__amount-block {
+		display: grid;
+		gap: 2px;
+		justify-items: end;
+		text-align: right;
+	}
+
+	.invoice__amount {
+		color: var(--color-card-title);
+		font-family: var(--font-display);
+		font-size: var(--text-xl);
+		font-weight: 600;
+	}
+
+	.invoice__download {
+		border-color: rgb(10 32 51 / 72%);
+		padding: 12px 22px;
+		font-size: var(--text-sm);
+		white-space: nowrap;
+	}
+
+	.invoice__download-icon {
+		flex: none;
+		width: 18px;
+		height: 18px;
+	}
+
+	.invoice__download:focus-visible {
+		outline: 2px solid var(--color-card-title);
+		outline-offset: 3px;
+	}
+
+	.invoices__note {
+		margin-top: var(--gap);
+		color: var(--color-text-muted);
+		font-size: var(--text-sm);
+	}
+
+	@media (max-width: 820px) {
+		.invoice {
+			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-areas:
+				'identity identity'
+				'details action';
+			gap: 16px 24px;
+		}
+	}
+
+	@media (max-width: 560px) {
+		.invoice {
+			grid-template-columns: 1fr;
+			grid-template-areas:
+				'identity'
+				'details'
+				'action';
+			gap: 16px;
+			padding: 24px;
+		}
+
+		.invoice__action {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 12px;
+		}
+
+		.invoice__amount-block {
+			justify-items: start;
+			text-align: left;
+		}
+
+		.invoice__amount {
+			font-size: var(--text-lg);
+		}
+
+		.invoice__download {
+			width: 100%;
+		}
+	}
+</style>

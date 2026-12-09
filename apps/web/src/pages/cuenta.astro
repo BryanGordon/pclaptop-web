@@ -19,11 +19,10 @@ import PageHeader from '../components/PageHeader.astro';
 			</li>
 
 			<li class="account__item">
-				<article class="card card--glow account__card">
+				<a class="card card--glow account__card account__card--action" href="/cuenta/facturas">
 					<h2 class="account__title">Revisar facturas</h2>
 					<p class="account__text">Descarga las facturas de tus pedidos.</p>
-					<span class="account__soon">Próximamente</span>
-				</article>
+				</a>
 			</li>
 
 			<li class="account__item">
@@ -64,30 +63,12 @@ import PageHeader from '../components/PageHeader.astro';
 		padding: 28px 24px;
 	}
 
-	/* The remaining placeholder card is not a link yet, so it should not lift on
-	   hover; only the orders, settings and logout cards are interactive. */
-	.account__card:not(.account__card--action):hover {
-		transform: none;
-		box-shadow: none;
-	}
-
 	.account__title {
 		font-size: var(--text-lg);
 	}
 
 	.account__text {
 		font-size: var(--text-sm);
-	}
-
-	.account__soon {
-		margin-top: auto;
-		padding-top: 12px;
-		color: var(--color-card-title);
-		font-size: var(--text-xs);
-		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		opacity: 0.6;
 	}
 
 	@media (max-width: 720px) {
