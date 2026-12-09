@@ -3,6 +3,7 @@ import type { ImageMetadata } from 'astro'
 import { formatPrice } from '../utils/format'
 
 export interface Props {
+	href: string
 	model: string
 	price: number
 	specs: string[]
@@ -12,7 +13,7 @@ export interface Props {
 	trail: { label: string; href?: string }[]
 }
 
-const { model, price, specs, image, imageAlt, trail } = Astro.props;
+const { href, model, price, specs, image, imageAlt, trail } = Astro.props;
 const currentIndex = trail.length - 1;
 ---
 
@@ -49,7 +50,19 @@ const currentIndex = trail.length - 1;
 			</ul>
 
 			<div class="detail__actions">
-				<a class="btn btn--primary btn--night" href="/contacto">Añadir al carrito</a>
+				<button
+					class="btn btn--primary btn--night"
+					type="button"
+					data-add-to-cart
+					data-cart-href={href}
+					data-cart-model={model}
+					data-cart-price={price}
+					data-cart-image={image.src}
+					data-cart-image-alt={imageAlt}
+				>
+					Añadir al carrito
+				</button>
+				<span class="visually-hidden" role="status" aria-live="polite" data-cart-feedback></span>
 			</div>
 
 			<div class="detail__support">
@@ -59,6 +72,39 @@ const currentIndex = trail.length - 1;
 		</div>
 	</article>
 </div>
+
+<script>
+import { addToCart } from '../lib/cart'
+
+const button = document.querySelector<HTMLButtonElement>('[data-add-to-cart]')
+
+if (button) {
+  const feedback = document.querySelector<HTMLElement>('[data-cart-feedback]')
+
+  button.addEventListener('click', () => {
+    const { cartHref, cartModel, cartPrice, cartImage, cartImageAlt } = button.dataset
+    if (!cartHref || !cartModel || !cartPrice || !cartImage) return
+
+    addToCart({
+      href: cartHref,
+      model: cartModel,
+      price: Number(cartPrice),
+      image: cartImage,
+      imageAlt: cartImageAlt ?? cartModel,
+    })
+
+    button.textContent = 'Añadido al carrito'
+    button.disabled = true
+    if (feedback) feedback.textContent = `${cartModel} se añadió al carrito.`
+
+    window.setTimeout(() => {
+      button.textContent = 'Añadir al carrito'
+      button.disabled = false
+      if (feedback) feedback.textContent = ''
+    }, 1800)
+  })
+}
+</script>
 
 <style>
 	.breadcrumb {
@@ -170,6 +216,12 @@ const currentIndex = trail.length - 1;
 	.detail__actions .btn:hover,
 	.detail__support .btn:hover {
 		box-shadow: none;
+	}
+
+	.detail__actions .btn:disabled {
+		cursor: default;
+		opacity: 0.72;
+		transform: none;
 	}
 
 	/* The WhatsApp path is a different kind of action from adding to the cart,

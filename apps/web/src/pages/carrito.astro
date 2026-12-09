@@ -1,0 +1,660 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+---
+
+<BaseLayout
+	title="Carrito"
+	description="Revisa los productos de tu carrito y confirma tu compra en PC Laptop."
+>
+	<PageHeader
+		title="Carrito"
+		description="Revisa los productos, ajusta las cantidades y confirma tu compra."
+	/>
+
+	<div class="container cart" data-cart-page>
+		<a class="cart__back" href="/equipos">← Seguir comprando</a>
+
+		<div class="cart__empty" data-cart-empty hidden>
+			<p>Tu carrito está vacío.</p>
+			<a class="btn btn--primary btn--night" href="/equipos">Ver equipos</a>
+		</div>
+
+		<div class="cart__layout" data-cart-content hidden>
+			<section class="cart__items" aria-labelledby="cart-items-title">
+				<div class="cart__items-head">
+					<h2 id="cart-items-title" class="cart__title">Productos</h2>
+					<p class="cart__count" data-cart-units></p>
+				</div>
+				<ul class="cart__list" data-cart-items></ul>
+			</section>
+
+			<aside class="card cart__summary" aria-labelledby="cart-summary-title">
+				<h2 id="cart-summary-title" class="cart__summary-title">Resumen de compra</h2>
+				<ul class="cart__summary-list" data-cart-summary></ul>
+				<div class="cart__total">
+					<span>Total</span>
+					<strong data-cart-total></strong>
+				</div>
+				<button class="btn btn--lime cart__pay" type="button" data-cart-pay>
+					<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+						<use href="/icons.svg#icon-card"></use>
+					</svg>
+					Pagar ahora
+				</button>
+				<p class="cart__summary-note">El pago se habilitará cuando esté listo el backend.</p>
+			</aside>
+		</div>
+
+		<noscript>
+			<div class="cart__empty">
+				<p>Activa JavaScript para ver y editar tu carrito.</p>
+			</div>
+		</noscript>
+	</div>
+
+	<dialog
+		class="cart-modal"
+		data-cart-modal
+		aria-labelledby="cart-modal-title"
+		aria-describedby="cart-modal-message"
+	>
+		<div class="cart-modal__content">
+			<span class="cart-modal__icon" aria-hidden="true">
+				<svg viewBox="0 0 24 24" focusable="false">
+					<path d="m5 12 5 5L20 7" />
+				</svg>
+			</span>
+			<h2 id="cart-modal-title">Compra exitosa</h2>
+			<p id="cart-modal-message">La compra ha sido exitosa.</p>
+			<button class="btn btn--primary btn--night" type="button" data-cart-modal-close>
+				Cerrar
+			</button>
+		</div>
+	</dialog>
+</BaseLayout>
+
+<script>
+import {
+  CART_STORAGE_KEY,
+  clearCart,
+  readCart,
+  removeCartItem,
+  setCartItemQuantity,
+  type CartItem,
+} from '../lib/cart'
+import { formatPrice } from '../utils/format'
+
+const page = document.querySelector<HTMLElement>('[data-cart-page]')
+
+if (page) {
+  const emptyState = page.querySelector<HTMLElement>('[data-cart-empty]')
+  const content = page.querySelector<HTMLElement>('[data-cart-content]')
+  const list = page.querySelector<HTMLUListElement>('[data-cart-items]')
+  const summaryList = page.querySelector<HTMLUListElement>('[data-cart-summary]')
+  const totalEl = page.querySelector<HTMLElement>('[data-cart-total]')
+  const unitsEl = page.querySelector<HTMLElement>('[data-cart-units]')
+  const payButton = page.querySelector<HTMLButtonElement>('[data-cart-pay]')
+  const modal = document.querySelector<HTMLDialogElement>('[data-cart-modal]')
+  const modalClose = document.querySelector<HTMLButtonElement>('[data-cart-modal-close]')
+
+  const createElement = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className?: string,
+    text?: string
+  ): HTMLElementTagNameMap[K] => {
+    const element = document.createElement(tag)
+    if (className) element.className = className
+    if (text !== undefined) element.textContent = text
+    return element
+  }
+
+  const findRow = (href: string): HTMLElement | undefined => {
+    if (!list) return undefined
+    return Array.from(list.querySelectorAll<HTMLElement>('[data-cart-id]')).find(
+      (row) => row.dataset.cartId === href
+    )
+  }
+
+  const focusCartAction = (href: string, action: 'decrease' | 'increase') => {
+    const row = findRow(href)
+    const button = row?.querySelector<HTMLButtonElement>(
+        `[data-cart-action="${action}"]`
+    )
+    if (button && !button.disabled) {
+      button.focus()
+      return
+    }
+    if (action === 'decrease') {
+      row?.querySelector<HTMLButtonElement>('[data-cart-action="increase"]')?.focus()
+    }
+  }
+
+  const render = (items: CartItem[]) => {
+    if (!emptyState || !content || !list || !summaryList || !totalEl || !unitsEl || !payButton) {
+      return
+    }
+
+    const isEmpty = items.length === 0
+    emptyState.hidden = !isEmpty
+    content.hidden = isEmpty
+    payButton.disabled = isEmpty
+
+    list.replaceChildren()
+    summaryList.replaceChildren()
+
+    if (isEmpty) {
+      totalEl.textContent = formatPrice(0)
+      unitsEl.textContent = '0 artículos'
+      return
+    }
+
+    let total = 0
+    let units = 0
+
+    items.forEach((item) => {
+      const lineTotal = item.price * item.quantity
+      total += lineTotal
+      units += item.quantity
+
+      const row = createElement('li', 'cart__item')
+      row.dataset.cartId = item.href
+
+      const image = document.createElement('img')
+      image.className = 'cart__item-image'
+      image.src = item.image
+      image.alt = item.imageAlt
+      image.width = 96
+      image.height = 96
+      image.loading = 'lazy'
+      image.decoding = 'async'
+
+      const body = createElement('div', 'cart__item-body')
+      const name = createElement('a', 'cart__item-name', item.model)
+      name.href = item.href
+      const price = createElement(
+        'span',
+        'cart__item-price',
+        `${formatPrice(item.price)} c/u`
+      )
+      body.append(name, price)
+
+      const controls = createElement('div', 'cart__item-controls')
+      const quantity = createElement('div', 'cart__qty')
+      quantity.setAttribute('role', 'group')
+      quantity.setAttribute('aria-label', `Cantidad de ${item.model}`)
+
+      const decrease = createElement('button', 'cart__qty-btn', '−')
+      decrease.type = 'button'
+      decrease.dataset.cartAction = 'decrease'
+      decrease.setAttribute('aria-label', `Disminuir cantidad de ${item.model}`)
+      decrease.disabled = item.quantity <= 1
+
+      const value = createElement('span', 'cart__qty-value', String(item.quantity))
+      value.setAttribute('aria-live', 'polite')
+
+      const increase = createElement('button', 'cart__qty-btn', '+')
+      increase.type = 'button'
+      increase.dataset.cartAction = 'increase'
+      increase.setAttribute('aria-label', `Aumentar cantidad de ${item.model}`)
+
+      quantity.append(decrease, value, increase)
+
+      const remove = createElement('button', 'cart__remove', 'Eliminar')
+      remove.type = 'button'
+      remove.dataset.cartAction = 'remove'
+      remove.setAttribute('aria-label', `Eliminar ${item.model} del carrito`)
+
+      controls.append(quantity, remove)
+      row.append(image, body, controls)
+      list.append(row)
+
+      const summaryItem = createElement('li', 'cart__summary-item')
+      const summaryName = createElement('span', 'cart__summary-name', item.model)
+      const summaryPrices = createElement('span', 'cart__summary-prices')
+      const unitLabel =
+        item.quantity > 1
+          ? `${formatPrice(item.price)} c/u · x${item.quantity}`
+          : `${formatPrice(item.price)} c/u`
+      const summaryUnit = createElement('span', 'cart__summary-unit', unitLabel)
+      const summaryLine = createElement(
+        'span',
+        'cart__summary-line',
+        formatPrice(lineTotal)
+      )
+      summaryPrices.append(summaryUnit, summaryLine)
+      summaryItem.append(summaryName, summaryPrices)
+      summaryList.append(summaryItem)
+    })
+
+    totalEl.textContent = formatPrice(total)
+    unitsEl.textContent = `${units} ${units === 1 ? 'artículo' : 'artículos'}`
+  }
+
+  const closeModal = () => {
+    if (!modal) return
+    if (modal.open) modal.close()
+    else modal.removeAttribute('open')
+  }
+
+  if (list) {
+    list.addEventListener('click', (event) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+
+      const actionButton = target.closest<HTMLButtonElement>('[data-cart-action]')
+      if (!actionButton) return
+
+      const row = actionButton.closest<HTMLElement>('[data-cart-id]')
+      const href = row?.dataset.cartId
+      if (!href) return
+
+      const items = readCart()
+      const item = items.find((entry) => entry.href === href)
+      if (!item) return
+
+      switch (actionButton.dataset.cartAction) {
+        case 'decrease': {
+          if (item.quantity <= 1) return
+          render(setCartItemQuantity(href, item.quantity - 1))
+          focusCartAction(href, 'decrease')
+          break
+        }
+        case 'increase': {
+          render(setCartItemQuantity(href, item.quantity + 1))
+          focusCartAction(href, 'increase')
+          break
+        }
+        case 'remove': {
+          render(removeCartItem(href))
+          if (list.children.length > 0) payButton?.focus()
+          else emptyState?.querySelector<HTMLAnchorElement>('a')?.focus()
+          break
+        }
+      }
+    })
+  }
+
+  payButton?.addEventListener('click', () => {
+    const items = readCart()
+    if (items.length === 0 || !modal) return
+
+    render(clearCart())
+
+    if (typeof modal.showModal === 'function') {
+      modal.showModal()
+    } else {
+      modal.setAttribute('open', '')
+    }
+  })
+
+  modalClose?.addEventListener('click', closeModal)
+
+  modal?.addEventListener('click', (event) => {
+    if (event.target === modal) closeModal()
+  })
+
+  window.addEventListener('storage', (event) => {
+    if (event.key === CART_STORAGE_KEY) render(readCart())
+  })
+
+  render(readCart())
+}
+</script>
+
+<style is:global>
+	.cart {
+		padding-bottom: calc(var(--section-space) * 2);
+	}
+
+	.cart__back {
+		display: inline-flex;
+		margin-bottom: var(--gap);
+		color: var(--color-text-muted);
+		font-size: var(--text-sm);
+	}
+
+	.cart__back:hover {
+		color: var(--color-heading);
+	}
+
+	.cart__empty {
+		display: grid;
+		justify-items: start;
+		gap: 26px;
+		padding: 40px;
+		background-color: var(--color-surface);
+		border: 1px dashed var(--color-border);
+		border-radius: var(--radius-card);
+	}
+
+	.cart__empty p {
+		color: var(--color-text-muted);
+	}
+
+	.cart__empty[hidden],
+	.cart__layout[hidden] {
+		display: none;
+	}
+
+	.cart__layout {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 340px;
+		align-items: start;
+		gap: var(--gap-lg);
+	}
+
+	.cart__items-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 16px;
+		margin-bottom: 16px;
+	}
+
+	.cart__title {
+		color: var(--color-text);
+		font-size: var(--text-xl);
+	}
+
+	.cart__count {
+		color: var(--color-text-muted);
+		font-size: var(--text-sm);
+	}
+
+	.cart__list {
+		display: grid;
+		gap: 12px;
+	}
+
+	.cart__item {
+		display: grid;
+		grid-template-columns: 96px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 20px;
+		padding: 16px;
+		background-color: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-card);
+	}
+
+	.cart__item-image {
+		width: 96px;
+		height: 96px;
+		object-fit: cover;
+		background-color: #ffffff;
+		border-radius: var(--radius-image);
+	}
+
+	.cart__item-body {
+		display: grid;
+		gap: 4px;
+		min-width: 0;
+	}
+
+	.cart__item-name {
+		color: var(--color-text);
+		font-family: var(--font-display);
+		font-size: var(--text-lg);
+		font-weight: 600;
+		line-height: 1.25;
+		overflow-wrap: break-word;
+	}
+
+	.cart__item-name:hover {
+		color: var(--color-heading);
+	}
+
+	.cart__item-price {
+		color: var(--color-text-muted);
+		font-size: var(--text-sm);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.cart__item-controls {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 10px;
+	}
+
+	.cart__qty {
+		display: inline-flex;
+		align-items: center;
+		background-color: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-pill);
+		overflow: hidden;
+	}
+
+	.cart__qty-btn {
+		width: 34px;
+		height: 34px;
+		padding: 0;
+		background-color: transparent;
+		border: 0;
+		color: var(--color-text);
+		font-size: var(--text-lg);
+		line-height: 1;
+		cursor: pointer;
+	}
+
+	.cart__qty-btn:hover:not(:disabled) {
+		background-color: rgb(242 242 242 / 10%);
+	}
+
+	.cart__qty-btn:disabled {
+		cursor: not-allowed;
+		opacity: 0.35;
+	}
+
+	.cart__qty-value {
+		min-width: 2.5ch;
+		text-align: center;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.cart__remove {
+		padding: 0;
+		background-color: transparent;
+		border: 0;
+		color: var(--color-danger);
+		font-size: var(--text-sm);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.cart__remove:hover {
+		text-decoration: underline;
+	}
+
+	.cart__qty-btn:focus-visible,
+	.cart__remove:focus-visible,
+	.cart__item-name:focus-visible {
+		outline: 2px solid var(--color-heading);
+		outline-offset: 2px;
+	}
+
+	.cart__summary {
+		position: sticky;
+		top: 88px;
+		padding: 24px;
+	}
+
+	.cart__summary:hover {
+		transform: none;
+		box-shadow: none;
+	}
+
+	.cart__summary-title {
+		color: var(--color-card-title);
+		font-size: var(--text-xl);
+	}
+
+	.cart__summary-list {
+		display: grid;
+		gap: 12px;
+		margin-top: 20px;
+	}
+
+	.cart__summary-item {
+		display: grid;
+		gap: 2px;
+		padding-bottom: 12px;
+		border-bottom: 1px solid var(--color-card-contrast);
+	}
+
+	.cart__summary-item:last-child {
+		padding-bottom: 0;
+		border-bottom: 0;
+	}
+
+	.cart__summary-name {
+		font-size: var(--text-sm);
+		font-weight: 600;
+		line-height: 1.35;
+	}
+
+	.cart__summary-prices {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+		color: var(--color-card-muted);
+		font-size: var(--text-sm);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.cart__summary-line {
+		color: var(--color-card-title);
+		font-weight: 700;
+	}
+
+	.cart__total {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+		margin-top: 20px;
+		padding-top: 16px;
+		border-top: 1px solid var(--color-card-contrast);
+		font-family: var(--font-display);
+		font-weight: 600;
+	}
+
+	.cart__total strong {
+		color: var(--color-card-title);
+		font-size: var(--text-xl);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.cart__pay {
+		width: 100%;
+		margin-top: 20px;
+	}
+
+	.cart__pay svg {
+		width: 20px;
+		height: 20px;
+	}
+
+	.cart__summary-note {
+		margin-top: 8px;
+		color: var(--color-card-muted);
+		font-size: var(--text-xs);
+	}
+
+	.cart-modal {
+		width: min(100% - 32px, 440px);
+		margin: auto;
+		padding: 0;
+		background-color: var(--color-chrome);
+		border: 0;
+		border-radius: var(--radius-card);
+		color: var(--color-card-text);
+	}
+
+	.cart-modal::backdrop {
+		background-color: rgb(1 13 38 / 76%);
+	}
+
+	.cart-modal__content {
+		display: grid;
+		justify-items: center;
+		gap: 16px;
+		padding: 32px;
+		text-align: center;
+	}
+
+	.cart-modal__icon {
+		display: grid;
+		place-items: center;
+		width: 56px;
+		height: 56px;
+		background-color: var(--color-lime);
+		border-radius: 50%;
+		color: var(--color-card-text);
+	}
+
+	.cart-modal__icon svg {
+		width: 28px;
+		height: 28px;
+		fill: none;
+		stroke: currentcolor;
+		stroke-width: 2.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.cart-modal h2 {
+		color: var(--color-card-title);
+		font-size: var(--text-xl);
+	}
+
+	.cart-modal p {
+		color: var(--color-card-muted);
+	}
+
+	@media (max-width: 900px) {
+		.cart__layout {
+			grid-template-columns: 1fr;
+		}
+
+		.cart__summary {
+			position: static;
+		}
+	}
+
+	@media (max-width: 560px) {
+		.cart__item {
+			grid-template-columns: 80px minmax(0, 1fr);
+			grid-template-areas:
+				'image body'
+				'controls controls';
+			gap: 14px 16px;
+			padding: 14px;
+		}
+
+		.cart__item-image {
+			grid-area: image;
+			width: 80px;
+			height: 80px;
+		}
+
+		.cart__item-body {
+			grid-area: body;
+		}
+
+		.cart__item-controls {
+			grid-area: controls;
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+		}
+
+		.cart__summary {
+			padding: 20px;
+		}
+	}
+</style>

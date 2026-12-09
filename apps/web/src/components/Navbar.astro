@@ -44,7 +44,7 @@ const isActive = (href: string) =>
 			</ul>
 		</nav>
 
-		<!-- The cart is still a reserved slot; login links to the account entry. -->
+		<!-- Login opens the account entry; the cart lives on its own page. -->
 		<div class="navbar__actions">
 			<a class="navbar__action" href="/login" title="Iniciar sesión">
 				<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -52,18 +52,20 @@ const isActive = (href: string) =>
 				</svg>
 				<span class="visually-hidden">Iniciar sesión</span>
 			</a>
-			<button class="navbar__action" type="button" disabled title="Carrito (próximamente)">
+			<a class="navbar__action navbar__cart" href="/carrito" title="Ver carrito" data-cart-link>
 				<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 					<use href="/icons.svg#icon-cart"></use>
 				</svg>
-				<span class="visually-hidden">Carrito</span>
-			</button>
+				<span class="navbar__cart-badge" data-cart-badge aria-hidden="true" hidden>0</span>
+				<span class="visually-hidden">Ver carrito</span>
+			</a>
 		</div>
 	</div>
 </header>
 
 <script>
 import { gsap } from 'gsap'
+import { CART_STORAGE_KEY, CART_UPDATED_EVENT, cartCount, readCart } from '../lib/cart'
 
 const navbar = document.querySelector<HTMLElement>('[data-navbar]')
 const logo = document.querySelector<HTMLElement>('[data-navbar-logo]')
@@ -101,6 +103,35 @@ if (navbar) {
 
   window.addEventListener('scroll', onScroll, { passive: true })
   onScroll()
+}
+
+const cartLink = document.querySelector<HTMLAnchorElement>('[data-cart-link]')
+const cartBadge = document.querySelector<HTMLElement>('[data-cart-badge]')
+
+const updateCartBadge = () => {
+  const count = cartCount(readCart())
+
+  if (cartBadge) {
+    cartBadge.textContent = String(count)
+    cartBadge.hidden = count === 0
+  }
+
+  if (cartLink) {
+    const label =
+      count === 0
+        ? 'Carrito'
+        : `Carrito, ${count} ${count === 1 ? 'artículo' : 'artículos'}`
+    cartLink.setAttribute('aria-label', label)
+    cartLink.title = count === 0 ? 'Ver carrito' : `Ver carrito (${count})`
+  }
+}
+
+if (cartLink) {
+  updateCartBadge()
+  window.addEventListener(CART_UPDATED_EVENT, updateCartBadge)
+  window.addEventListener('storage', (event) => {
+    if (event.key === CART_STORAGE_KEY) updateCartBadge()
+  })
 }
 </script>
 
@@ -153,6 +184,7 @@ if (navbar) {
 		flex: 1;
 		display: flex;
 		justify-content: center;
+		min-width: 0;
 	}
 
 	.navbar__list {
@@ -237,5 +269,56 @@ if (navbar) {
 	.navbar__action svg {
 		width: 20px;
 		height: 20px;
+	}
+
+	.navbar__cart {
+		position: relative;
+	}
+
+	.navbar__cart-badge {
+		position: absolute;
+		right: -3px;
+		bottom: -3px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 18px;
+		height: 18px;
+		padding-inline: 4px;
+		background-color: var(--color-lime);
+		border: 2px solid var(--color-chrome);
+		border-radius: var(--radius-pill);
+		color: var(--color-card-text);
+		font-family: var(--font-display);
+		font-size: 10px;
+		font-weight: 700;
+		line-height: 1;
+		pointer-events: none;
+	}
+
+	.navbar__cart-badge[hidden] {
+		display: none;
+	}
+
+	/* The actions must stay reachable on narrow screens; the links become a
+	   horizontal strip instead of pushing the cart off the viewport. */
+	@media (max-width: 760px) {
+		.navbar__inner {
+			gap: 12px;
+		}
+
+		.navbar__brand-name {
+			display: none;
+		}
+
+		.navbar__nav {
+			justify-content: flex-start;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+
+		.navbar__nav::-webkit-scrollbar {
+			display: none;
+		}
 	}
 </style>

@@ -4,6 +4,7 @@ import ProductDetail from '../../../components/ProductDetail.astro';
 import {
 	OTHER_PRODUCTS,
 	getOtherCategory,
+	otherProductHref,
 	type OtherProduct,
 } from '../../../data/other-products';
 
@@ -23,6 +24,7 @@ const category = getOtherCategory(product.category);
 	description={`${product.model}: ficha técnica y precio en PC Laptop.`}
 >
 	<ProductDetail
+		href={otherProductHref(product)}
 		model={product.model}
 		price={product.price}
 		specs={product.specs}
