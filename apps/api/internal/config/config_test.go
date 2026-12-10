@@ -17,13 +17,31 @@ func TestLoadDefaults(t *testing.T) {
 	if len(cfg.CORSOrigins) != 1 || cfg.CORSOrigins[0] != "http://localhost:4321" {
 		t.Fatalf("unexpected origins %v", cfg.CORSOrigins)
 	}
+	if cfg.SupabaseURL != "" || cfg.SupabaseAnonKey != "" || cfg.SupabaseJWTSecret != "" {
+		t.Fatalf("Supabase must be disabled by default, got %+v", cfg)
+	}
+	if cfg.SupabaseJWTAudience != "authenticated" {
+		t.Fatalf("unexpected JWT audience %q", cfg.SupabaseJWTAudience)
+	}
+	if cfg.AuthCookieName != "pcl_session" {
+		t.Fatalf("unexpected cookie name %q", cfg.AuthCookieName)
+	}
+	if cfg.AuthCookieSecure {
+		t.Fatal("the auth cookie must not be Secure by default")
+	}
 }
 
 func TestLoadReadsTheEnvironment(t *testing.T) {
 	cfg := Load(envFrom(map[string]string{
-		"PCL_API_ADDR":         "127.0.0.1:9000",
-		"PCL_API_DATA_DIR":     "/srv/pclaptop/data",
-		"PCL_API_CORS_ORIGINS": "http://localhost:4321, https://pclaptop.example, ",
+		"PCL_API_ADDR":            "127.0.0.1:9000",
+		"PCL_API_DATA_DIR":        "/srv/pclaptop/data",
+		"PCL_API_CORS_ORIGINS":    "http://localhost:4321, https://pclaptop.example, ",
+		"PCL_SUPABASE_URL":        "https://project.supabase.co",
+		"PCL_SUPABASE_ANON_KEY":   "anon-key",
+		"PCL_SUPABASE_JWT_SECRET": "jwt-secret",
+		"PCL_SUPABASE_JWT_AUD":    "authenticated",
+		"PCL_AUTH_COOKIE_NAME":    "session",
+		"PCL_AUTH_COOKIE_SECURE":  "true",
 	}))
 	if cfg.Addr != "127.0.0.1:9000" {
 		t.Fatalf("unexpected addr %q", cfg.Addr)
@@ -36,6 +54,24 @@ func TestLoadReadsTheEnvironment(t *testing.T) {
 	}
 	if cfg.CORSOrigins[1] != " https://pclaptop.example" {
 		t.Fatalf("splitOrigins must not normalize entries: %v", cfg.CORSOrigins)
+	}
+	if cfg.SupabaseURL != "https://project.supabase.co" || cfg.SupabaseAnonKey != "anon-key" {
+		t.Fatalf("unexpected Supabase config %+v", cfg)
+	}
+	if cfg.SupabaseJWTSecret != "jwt-secret" || cfg.SupabaseJWTAudience != "authenticated" {
+		t.Fatalf("unexpected JWT config %+v", cfg)
+	}
+	if cfg.AuthCookieName != "session" || !cfg.AuthCookieSecure {
+		t.Fatalf("unexpected cookie config %+v", cfg)
+	}
+}
+
+func TestLoadTreatsAnInvalidCookieSecureAsFalse(t *testing.T) {
+	cfg := Load(envFrom(map[string]string{
+		"PCL_AUTH_COOKIE_SECURE": "yes please",
+	}))
+	if cfg.AuthCookieSecure {
+		t.Fatal("an invalid boolean must not enable Secure")
 	}
 }
 

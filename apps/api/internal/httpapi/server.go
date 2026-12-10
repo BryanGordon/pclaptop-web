@@ -7,10 +7,19 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
+	"pclaptop/api/internal/auth"
 	"pclaptop/api/internal/store"
 )
+
+// Authenticator is the session boundary the transport depends on. The real
+// implementation is internal/auth.Service; tests replace it with a fake.
+type Authenticator interface {
+	SignIn(email, password string) (auth.Session, error)
+	Verify(token string) (auth.User, error)
+}
 
 // Config is what the transport needs from the outside world.
 type Config struct {
@@ -22,15 +31,30 @@ type Config struct {
 	// only while developing.
 	AllowedOrigins []string
 
+	// Auth is the session service. Nil leaves the catalogue working and makes
+	// the auth endpoints answer 503.
+	Auth Authenticator
+
+	// AuthCookieName is the HttpOnly cookie that carries the Supabase access
+	// token. Empty falls back to "pcl_session".
+	AuthCookieName string
+
+	// AuthCookieSecure marks the cookie Secure. Keep it false only on plain
+	// HTTP during local development.
+	AuthCookieSecure bool
+
 	// Now is the clock the "new" filter reads. Nil means time.Now.
 	Now func() time.Time
 }
 
 // Server holds the dependencies the handlers need.
 type Server struct {
-	store store.Store
-	log   *slog.Logger
-	now   func() time.Time
+	store            store.Store
+	log              *slog.Logger
+	now              func() time.Time
+	auth             Authenticator
+	authCookieName   string
+	authCookieSecure bool
 }
 
 // New builds the router and the middleware stack.
@@ -47,7 +71,18 @@ func New(st store.Store, cfg Config) http.Handler {
 	if now == nil {
 		now = time.Now
 	}
-	s := &Server{store: st, log: log, now: now}
+	cookieName := strings.TrimSpace(cfg.AuthCookieName)
+	if cookieName == "" {
+		cookieName = "pcl_session"
+	}
+	s := &Server{
+		store:            st,
+		log:              log,
+		now:              now,
+		auth:             cfg.Auth,
+		authCookieName:   cookieName,
+		authCookieSecure: cfg.AuthCookieSecure,
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", s.health)
@@ -55,6 +90,9 @@ func New(st store.Store, cfg Config) http.Handler {
 	mux.HandleFunc("/api/v1/products/{slug}", s.productItem)
 	mux.HandleFunc("/api/v1/categories", s.categories)
 	mux.HandleFunc("/api/v1/categories/{slug}", s.categoryItem)
+	mux.HandleFunc("/api/v1/auth/login", s.login)
+	mux.HandleFunc("/api/v1/auth/me", s.me)
+	mux.HandleFunc("/api/v1/auth/logout", s.logout)
 	mux.HandleFunc("/", s.notFound)
 
 	// CORS is outermost: its headers must reach the browser even when a deeper

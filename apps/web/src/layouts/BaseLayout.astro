@@ -57,5 +57,13 @@ const pageTitle = title === SITE_NAME ? title : `${title} · ${SITE_NAME}`;
 			<slot />
 		</main>
 		<Footer />
+		<script>
+			import { guardAccountPage } from '../lib/auth'
+
+			// Every account page shares this layout. The guard is a no-op
+			// elsewhere; the API remains the authority because the session is
+			// checked server-side.
+			guardAccountPage()
+		</script>
 	</body>
 </html>

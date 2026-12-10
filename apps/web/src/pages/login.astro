@@ -7,9 +7,8 @@ import PageHeader from '../components/PageHeader.astro';
 	<PageHeader title="Iniciar sesión" align="center" />
 
 	<div class="container login">
-		<!-- No endpoint yet: the form validates natively and redirects to the
-		     account page until the backend auth exists. -->
-		<!-- `method="post"` keeps the password out of the URL if the script ever
+		<!-- The API proxies Supabase Auth and answers with an HttpOnly cookie.
+		     `method="post"` keeps the password out of the URL if the script ever
 		     fails before the handler runs. -->
 		<form class="form login__form" id="login-form" method="post">
 			<div class="form__field">
@@ -36,26 +35,81 @@ import PageHeader from '../components/PageHeader.astro';
 				/>
 			</div>
 
+			<p class="form__error" data-login-error role="alert" hidden></p>
+
 			<div class="form__actions">
-				<button class="btn btn--primary btn--night" type="submit">Iniciar sesión</button>
-				<p class="form__note">La autenticación se conecta cuando esté listo el backend.</p>
+				<button class="btn btn--primary btn--night" type="submit" data-login-submit>
+					Iniciar sesión
+				</button>
+				<p class="form__note">
+					Accede con tu cuenta para ver tus pedidos y facturas.
+				</p>
 			</div>
 		</form>
 	</div>
 </BaseLayout>
 
 <script>
-  const form = document.querySelector<HTMLFormElement>('#login-form')
+import { fetchSession, loginWithPassword, safeNextPath } from '../lib/auth'
 
-  if (form) {
-    // Native validation runs before `submit`, so reaching this handler means
-    // both fields are valid. There is no auth endpoint yet: the UI redirects
-    // to the account page so the flow can be reviewed.
-    form.addEventListener('submit', (event) => {
-      event.preventDefault()
-      window.location.href = '/cuenta'
+const form = document.querySelector<HTMLFormElement>('#login-form')
+const errorEl = document.querySelector<HTMLElement>('[data-login-error]')
+const submitButton = document.querySelector<HTMLButtonElement>('[data-login-submit]')
+const params = new URLSearchParams(window.location.search)
+const next = safeNextPath(params.get('next'))
+const defaultLabel = submitButton?.textContent?.trim() || 'Iniciar sesión'
+
+const showError = (message: string) => {
+  if (!errorEl) return
+  errorEl.textContent = message
+  errorEl.hidden = false
+}
+
+const clearError = () => {
+  if (!errorEl) return
+  errorEl.textContent = ''
+  errorEl.hidden = true
+}
+
+const setBusy = (busy: boolean) => {
+  if (!submitButton) return
+  submitButton.disabled = busy
+  submitButton.setAttribute('aria-busy', String(busy))
+  submitButton.textContent = busy ? 'Entrando…' : defaultLabel
+}
+
+if (form) {
+  // A valid cookie skips the form. A failed probe is not fatal: the submit
+  // handler reports the real error if the API is still unavailable.
+  fetchSession()
+    .then((user) => {
+      if (user) window.location.replace(next)
     })
-  }
+    .catch(() => {})
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    clearError()
+
+    const data = new FormData(form)
+    const email = String(data.get('email') ?? '').trim()
+    const password = String(data.get('password') ?? '')
+
+    if (!email || !password) {
+      showError('Completa el correo y la contraseña.')
+      return
+    }
+
+    setBusy(true)
+    try {
+      await loginWithPassword(email, password)
+      window.location.replace(next)
+    } catch (error) {
+      showError(error instanceof Error ? error.message : 'No se pudo iniciar sesión.')
+      setBusy(false)
+    }
+  })
+}
 </script>
 
 <style>
@@ -83,6 +137,17 @@ import PageHeader from '../components/PageHeader.astro';
 	.login__form .form__actions {
 		flex-direction: column;
 		align-items: stretch;
+	}
+
+	.login__form .form__error {
+		margin: 0;
+		color: var(--color-danger);
+		font-size: var(--text-sm);
+		line-height: 1.5;
+	}
+
+	.login__form .form__error[hidden] {
+		display: none;
 	}
 
 	/* No glow on the login action: the form is the focus, not the button. */

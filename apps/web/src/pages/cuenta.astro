@@ -33,14 +33,49 @@ import PageHeader from '../components/PageHeader.astro';
 			</li>
 
 			<li class="account__item">
-				<a class="card card--glow account__card account__card--action" href="/login">
+				<a
+					class="card card--glow account__card account__card--action"
+					href="/login"
+					data-logout
+				>
 					<h2 class="account__title">Cerrar sesión</h2>
 					<p class="account__text">Sal de tu cuenta en este dispositivo.</p>
 				</a>
 			</li>
 		</ul>
+
+		<p class="account__error" data-logout-error role="alert" hidden></p>
 	</div>
 </BaseLayout>
+
+<script>
+import { logout } from '../lib/auth'
+
+const trigger = document.querySelector<HTMLAnchorElement>('[data-logout]')
+const errorEl = document.querySelector<HTMLElement>('[data-logout-error]')
+
+trigger?.addEventListener('click', async (event) => {
+  event.preventDefault()
+
+  if (errorEl) {
+    errorEl.textContent = ''
+    errorEl.hidden = true
+  }
+  trigger.setAttribute('aria-busy', 'true')
+
+  try {
+    await logout()
+    window.location.replace('/login')
+  } catch (error) {
+    if (errorEl) {
+      errorEl.textContent =
+        error instanceof Error ? error.message : 'No se pudo cerrar la sesión.'
+      errorEl.hidden = false
+    }
+    trigger.removeAttribute('aria-busy')
+  }
+})
+</script>
 
 <style>
 	.account {
@@ -69,6 +104,16 @@ import PageHeader from '../components/PageHeader.astro';
 
 	.account__text {
 		font-size: var(--text-sm);
+	}
+
+	.account__error {
+		margin-top: var(--gap);
+		color: var(--color-danger);
+		font-size: var(--text-sm);
+	}
+
+	.account__error[hidden] {
+		display: none;
 	}
 
 	@media (max-width: 720px) {

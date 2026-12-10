@@ -473,6 +473,30 @@ func TestCORSAllowsConfiguredOrigin(t *testing.T) {
 	if got := rec.Header().Get("Vary"); !strings.Contains(got, "Origin") {
 		t.Fatalf("expected Vary: Origin, got %q", got)
 	}
+	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
+		t.Fatalf("expected credentials on an explicit origin, got %q", got)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(got, "Authorization") {
+		t.Fatalf("expected Authorization in allow-headers, got %q", got)
+	}
+}
+
+func TestCORSWildcardDoesNotAllowCredentials(t *testing.T) {
+	handler := withCORS(
+		[]string{"*"},
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}),
+	)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/products", nil)
+	req.Header.Set("Origin", testOrigin)
+	handler.ServeHTTP(rec, req)
+
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Fatalf("expected the wildcard origin, got %q", got)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "" {
+		t.Fatalf("a wildcard must not allow credentials, got %q", got)
+	}
 }
 
 // TestCORSNormalizesConfiguredOrigins pins the single normalization point: the
@@ -497,6 +521,9 @@ func TestCORSRejectsUnknownOrigin(t *testing.T) {
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Fatalf("expected no allow-origin header, got %q", got)
 	}
+	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "" {
+		t.Fatalf("expected no credentials for an unknown origin, got %q", got)
+	}
 }
 
 func TestCORSPreflight(t *testing.T) {
@@ -512,6 +539,9 @@ func TestCORSPreflight(t *testing.T) {
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != testOrigin {
 		t.Fatalf("expected the configured origin, got %q", got)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
+		t.Fatalf("expected credentials on preflight, got %q", got)
 	}
 }
 

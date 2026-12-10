@@ -34,14 +34,17 @@ func withCORS(origins []string, next http.Handler) http.Handler {
 		_, isAllowed := allowed[origin]
 		if origin != "" {
 			if allowAny {
+				// A wildcard cannot be combined with credentials. Auth cookies
+				// require an explicit origin, which is the default config.
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 			} else if isAllowed {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Set("Access-Control-Allow-Credentials", "true")
 				w.Header().Add("Vary", "Origin")
 			}
 			if allowAny || isAllowed {
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 				w.Header().Set("Access-Control-Max-Age", "600")
 			}
 		}

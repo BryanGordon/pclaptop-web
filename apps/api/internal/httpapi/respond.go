@@ -41,6 +41,9 @@ const (
 	codeConflict             = "conflict"
 	codePayloadTooLarge      = "payload_too_large"
 	codeUnsupportedMediaType = "unsupported_media_type"
+	codeInvalidCredentials   = "invalid_credentials"
+	codeUnauthenticated      = "unauthenticated"
+	codeAuthUnavailable      = "auth_unavailable"
 	codeInternal             = "internal"
 )
 

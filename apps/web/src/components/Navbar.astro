@@ -44,13 +44,13 @@ const isActive = (href: string) =>
 			</ul>
 		</nav>
 
-		<!-- Login opens the account entry; the cart lives on its own page. -->
+		<!-- The account guard redirects to /login when there is no session. -->
 		<div class="navbar__actions">
-			<a class="navbar__action" href="/login" title="Iniciar sesión">
+			<a class="navbar__action" href="/cuenta" title="Mi cuenta">
 				<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 					<use href="/icons.svg#icon-login"></use>
 				</svg>
-				<span class="visually-hidden">Iniciar sesión</span>
+				<span class="visually-hidden">Mi cuenta</span>
 			</a>
 			<a class="navbar__action navbar__cart" href="/carrito" title="Ver carrito" data-cart-link>
 				<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

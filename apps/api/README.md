@@ -90,6 +90,9 @@ survive a test run.
 | `GET` | `/api/v1/categories/{slug}` | `{ "data": Category }` |
 | `PATCH` | `/api/v1/categories/{slug}` (body below) | `200`, `{ "data": Category }` |
 | `DELETE` | `/api/v1/categories/{slug}` | `204`, no body; `409` while products point at it |
+| `POST` | `/api/v1/auth/login` (body below) | `200`, `{ "data": User }` + `Set-Cookie` |
+| `GET` | `/api/v1/auth/me` | `200`, `{ "data": User }` |
+| `POST` | `/api/v1/auth/logout` | `204`, clears the session cookie |
 
 The query string is part of the contract, not decoration. `/api/v1/products`
 accepts only these parameters, each at most once except the tag facets, which can
@@ -248,6 +251,39 @@ how many products) is logged on the server, never returned.
 curl -i -X DELETE http://localhost:8080/api/v1/products/monitor-27
 ```
 
+## Authentication
+
+The API proxies Supabase Auth. The browser posts email and password here and
+receives an HttpOnly cookie; Supabase access and refresh tokens never reach
+JavaScript or `localStorage`.
+
+```bash
+curl -i -X POST http://localhost:8080/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"user@example.com","password":"secret"}'
+```
+
+`POST /api/v1/auth/login` answers `200` with `{ "data": { "id", "email" } }` and
+sets `pcl_session` (HttpOnly, `SameSite=Lax`, `Path=/`, `Max-Age` from the
+Supabase session). Bad credentials answer `401 invalid_credentials`; missing
+Supabase configuration answers `503 auth_unavailable`.
+
+`GET /api/v1/auth/me` accepts that cookie, or `Authorization: Bearer <token>`.
+It answers `200` with the same user shape and `401 unauthenticated` when the
+token is missing, expired or invalid. `POST /api/v1/auth/logout` answers `204`
+and clears the cookie; a stateless access token stays valid until it expires,
+but the browser stops carrying it.
+
+Auth requires explicit CORS origins. A wildcard `*` is allowed for the public
+catalogue, but it cannot carry credentials, so the browser will not send the
+session cookie. The allowed request headers include `Content-Type` and
+`Authorization`.
+
+The Astro client reads `PUBLIC_API_BASE_URL` at build time; its default is
+`http://localhost:8080`. The account pages and the payment action validate the
+session against `/api/v1/auth/me`. Catalogue write endpoints remain open because
+the CMS owns administrative authentication.
+
 ## Data files
 
 `PCL_API_DATA_DIR` (default `./data`, relative to the process directory).
@@ -344,13 +380,32 @@ pnpm contracts:check   # validates the running API against the zod schemas
 | `PCL_API_ADDR` | `:8080` | listen address |
 | `PCL_API_DATA_DIR` | `./data` | directory the JSON adapter reads |
 | `PCL_API_CORS_ORIGINS` | `http://localhost:4321` | comma-separated allowed origins |
+| `PCL_SUPABASE_URL` | empty | Supabase project URL; empty disables auth |
+| `PCL_SUPABASE_ANON_KEY` | empty | Supabase anon key; empty disables auth |
+| `PCL_SUPABASE_JWT_SECRET` | empty | optional HS256 secret for local token verification |
+| `PCL_SUPABASE_JWT_AUD` | `authenticated` | expected JWT audience |
+| `PCL_AUTH_COOKIE_NAME` | `pcl_session` | session cookie name |
+| `PCL_AUTH_COOKIE_SECURE` | `false` | set `true` behind HTTPS |
+
+`godotenv` loads `./.env` at startup when the file exists. Because `pnpm api`
+runs the command from `apps/api`, that file is `apps/api/.env`. Variables
+already exported in the process take precedence, and a missing `.env` is not an
+error. Keep real secrets out of git; `.env` is ignored.
+
+When `PCL_SUPABASE_JWT_SECRET` is empty, or the local HS256 signature does not
+match, `/auth/me` asks Supabase Auth to validate the token. That fallback also
+covers projects using asymmetric signing keys.
 
 ## Not in this phase
 
 - No catalogue data is committed; the files are created when the real content
   arrives.
-- The front-end does not call the API yet.
-- No authentication: the write endpoints are open until the CMS brings auth.
+- The storefront only calls the API for authentication; catalogue pages still
+  read their local data.
+- Catalogue write endpoints remain open; the CMS owns administrative
+  authentication. Supabase auth only protects account pages and payment.
+- No purchase logic: the cart stays in `localStorage` and checkout is still a
+  placeholder.
 - No `PUT`: records are created, read, edited with `PATCH` and deleted. `DELETE`
   of a category still referenced by a product answers `409`; delete or move its
   products first.

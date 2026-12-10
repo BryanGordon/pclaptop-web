@@ -42,7 +42,9 @@ import PageHeader from '../components/PageHeader.astro';
 					</svg>
 					Pagar ahora
 				</button>
-				<p class="cart__summary-note">El pago se habilitará cuando esté listo el backend.</p>
+				<p class="cart__summary-note" data-cart-auth-note aria-live="polite">
+					El pago se habilitará cuando esté listo el backend.
+				</p>
 			</aside>
 		</div>
 
@@ -84,6 +86,7 @@ import {
   type CartItem,
 } from '../lib/cart'
 import { formatPrice } from '../utils/format'
+import { fetchSession, redirectToLogin, type AuthUser } from '../lib/auth'
 
 const page = document.querySelector<HTMLElement>('[data-cart-page]')
 
@@ -95,8 +98,26 @@ if (page) {
   const totalEl = page.querySelector<HTMLElement>('[data-cart-total]')
   const unitsEl = page.querySelector<HTMLElement>('[data-cart-units]')
   const payButton = page.querySelector<HTMLButtonElement>('[data-cart-pay]')
+  const authNote = page.querySelector<HTMLElement>('[data-cart-auth-note]')
   const modal = document.querySelector<HTMLDialogElement>('[data-cart-modal]')
   const modalClose = document.querySelector<HTMLButtonElement>('[data-cart-modal-close]')
+
+  // One probe per page load keeps the note and the payment click in sync. A
+  // failed probe is treated as "no session"; the login page reports the real
+  // error if the API is still unavailable.
+  let sessionCheck: Promise<AuthUser | null> | null = null
+  const currentUser = (): Promise<AuthUser | null> => {
+    if (!sessionCheck) sessionCheck = fetchSession().catch(() => null)
+    return sessionCheck
+  }
+
+  const updateAuthNote = async () => {
+    if (!authNote) return
+    const user = await currentUser()
+    authNote.textContent = user
+      ? 'Sesión iniciada. El pago se habilitará cuando esté listo el backend.'
+      : 'Inicia sesión para pagar. Tu carrito se conservará.'
+  }
 
   const createElement = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
@@ -275,9 +296,18 @@ if (page) {
     })
   }
 
-  payButton?.addEventListener('click', () => {
+  payButton?.addEventListener('click', async () => {
+    if (!payButton) return
     const items = readCart()
     if (items.length === 0 || !modal) return
+
+    payButton.disabled = true
+    const user = await currentUser()
+    if (!user) {
+      payButton.disabled = false
+      redirectToLogin('/carrito')
+      return
+    }
 
     render(clearCart())
 
@@ -299,6 +329,7 @@ if (page) {
   })
 
   render(readCart())
+  updateAuthNote()
 }
 </script>
 

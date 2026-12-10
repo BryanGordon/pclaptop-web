@@ -18,6 +18,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/joho/godotenv"
+
+	"pclaptop/api/internal/auth"
 	"pclaptop/api/internal/config"
 	"pclaptop/api/internal/httpapi"
 	"pclaptop/api/internal/store/jsonstore"
@@ -31,6 +34,10 @@ func main() {
 }
 
 func run() error {
+	if err := loadEnvFile(); err != nil {
+		return err
+	}
+
 	cfg := config.Load(os.Getenv)
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -46,9 +53,31 @@ func run() error {
 		return fmt.Errorf("loading catalogue: %w", err)
 	}
 
+	// Auth is optional so the catalogue can run before Supabase is configured.
+	// A missing URL or anon key disables only the auth endpoints.
+	authService, authErr := auth.New(auth.Config{
+		SupabaseURL:     cfg.SupabaseURL,
+		SupabaseAnonKey: cfg.SupabaseAnonKey,
+		JWTSecret:       cfg.SupabaseJWTSecret,
+		JWTAudience:     cfg.SupabaseJWTAudience,
+	})
+	var authenticator httpapi.Authenticator
+	if authErr != nil {
+		log.Warn("auth endpoints disabled", "reason", authErr)
+	} else {
+		authenticator = authService
+		log.Info("auth endpoints enabled", "supabaseURL", cfg.SupabaseURL)
+	}
+
 	server := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           httpapi.New(catalogue, httpapi.Config{Logger: log, AllowedOrigins: cfg.CORSOrigins}),
+		Addr: cfg.Addr,
+		Handler: httpapi.New(catalogue, httpapi.Config{
+			Logger:           log,
+			AllowedOrigins:   cfg.CORSOrigins,
+			Auth:             authenticator,
+			AuthCookieName:   cfg.AuthCookieName,
+			AuthCookieSecure: cfg.AuthCookieSecure,
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -82,5 +111,16 @@ func run() error {
 	}
 
 	log.Info("api stopped cleanly")
+	return nil
+}
+
+// loadEnvFile reads .env from the working directory when it exists. godotenv
+// keeps variables already present in the process environment, so deployment
+// configuration always wins. A missing file is not an error: the API still
+// starts with its defaults and the real process environment.
+func loadEnvFile() error {
+	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("loading .env: %w", err)
+	}
 	return nil
 }
