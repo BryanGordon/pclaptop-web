@@ -11,6 +11,7 @@ backed by Supabase or a CMS without touching the client.
 | Front-end | Astro 7, TypeScript, GSAP, Svelte (islands only) |
 | Lint | ESLint 10 + neostandard (+ eslint-plugin-astro) |
 | Back-end | Go 1.27, standard library HTTP + JSON files |
+| CMS | Sanity Studio 7 (`apps/studio`) |
 | Contract | `@pclaptop/contracts` — zod generated from the Go structs for every API response |
 
 ## Layout
@@ -25,10 +26,11 @@ backed by Supabase or a CMS without touching the client.
 │   │   │   ├── pages/
 │   │   │   └── styles/   # tokens.css (design tokens) + global.css
 │   │   └── astro.config.mjs
-│   └── api/            # Go API (see apps/api/README.md)
-│       ├── cmd/            # api (entrypoint) + gen-schema (structs → JSON Schema)
-│       ├── internal/       # catalog (domain), catalogschema (generated), store, httpapi
-│       └── data/           # JSON files, git-ignored content (none committed yet)
+│   ├── api/            # Go API (see apps/api/README.md)
+│   │   ├── cmd/            # api (entrypoint) + gen-schema (structs → JSON Schema)
+│   │   ├── internal/       # catalog (domain), catalogschema (generated), store, httpapi
+│   │   └── data/           # JSON files, git-ignored content (none committed yet)
+│   └── studio/         # Sanity Studio for the catalogue
 ├── packages/
 │   └── contracts/      # @pclaptop/contracts — zod wire contract
 ├── media/              # Source images (banners, pcs, monitores, ...)
@@ -55,6 +57,12 @@ pnpm dev         # http://localhost:4321
 pnpm lint
 pnpm lint:fix
 pnpm build       # output in apps/web/dist
+
+# CMS
+pnpm studio            # Sanity Studio in development
+pnpm studio:build      # production build of the Studio
+pnpm studio:typecheck  # tsc --noEmit for the Studio
+pnpm studio:deploy     # deploy the Studio to Sanity
 
 # back-end
 pnpm api         # http://localhost:8080
