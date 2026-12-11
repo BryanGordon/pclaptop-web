@@ -2,9 +2,10 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Catalog from '../components/Catalog.astro';
 import ProductCard from '../components/ProductCard.astro';
-import { PRODUCTS, productHref } from '../data/products'
+import { fetchEquipos, productHref } from '../lib/catalog'
 
-const countText = `${PRODUCTS.length} ${PRODUCTS.length === 1 ? 'equipo' : 'equipos'} disponibles`
+const products = await fetchEquipos()
+const countText = `${products.length} ${products.length === 1 ? 'equipo' : 'equipos'} disponibles`
 ---
 
 <BaseLayout title="Equipos" description="Todos los equipos disponibles en PC Laptop.">
@@ -17,7 +18,7 @@ const countText = `${PRODUCTS.length} ${PRODUCTS.length === 1 ? 'equipo' : 'equi
 		filtersNote="Marca, procesador, memoria y rango de precio llegan en la siguiente entrega."
 	>
 		{
-			PRODUCTS.map((product) => (
+			products.map((product) => (
 				<ProductCard product={product} href={productHref(product.slug)} />
 			))
 		}

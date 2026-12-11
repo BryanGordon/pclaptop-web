@@ -2,14 +2,13 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from '../components/PageHeader.astro';
 import ProductCard from '../components/ProductCard.astro';
-import {
-	OTHER_CATEGORIES,
-	OTHER_PRODUCTS,
-	getCategoryProducts,
-	otherProductHref,
-} from '../data/other-products';
+import { fetchOtherCategories, fetchOtherProducts, otherProductHref } from '../lib/catalog';
+
+const categories = await fetchOtherCategories();
+const products = await fetchOtherProducts();
 
 const countText = (count: number) => `${count} ${count === 1 ? 'producto' : 'productos'}`;
+const countByCategory = (slug: string) => products.filter((product) => product.category === slug).length;
 ---
 
 <BaseLayout title="Otros productos" description="Monitores, componentes, impresoras y repuestos.">
@@ -29,13 +28,13 @@ const countText = (count: number) => `${count} ${count === 1 ? 'producto' : 'pro
 
 			<ul class="categories">
 				{
-					OTHER_CATEGORIES.map((category) => (
+					categories.map((category) => (
 						<li>
 							<a class="card card--glow category" href={`/otros-productos/${category.slug}`}>
 								<h3>{category.label}</h3>
 								<p>{category.description}</p>
 								<span class="category__count">
-									{countText(getCategoryProducts(category.slug).length)}
+									{countText(countByCategory(category.slug))}
 								</span>
 							</a>
 						</li>
@@ -50,12 +49,12 @@ const countText = (count: number) => `${count} ${count === 1 ? 'producto' : 'pro
 					<p class="eyebrow">Catálogo completo</p>
 					<h2 id="other-products-title">Todos los productos</h2>
 				</div>
-				<p class="other__count">{countText(OTHER_PRODUCTS.length)}</p>
+				<p class="other__count">{countText(products.length)}</p>
 			</header>
 
 			<div class="others">
 				{
-					OTHER_PRODUCTS.map((product) => (
+					products.map((product) => (
 						<ProductCard
 							product={product}
 							layout="row"

@@ -4,23 +4,23 @@ import BackLink from '../../components/BackLink.astro';
 import Catalog from '../../components/Catalog.astro';
 import ProductCard from '../../components/ProductCard.astro';
 import {
-	OTHER_CATEGORIES,
-	getCategoryProducts,
-	getOtherCategory,
+	fetchOtherCategories,
+	fetchOtherProducts,
 	otherProductHref,
-	type OtherCategorySlug,
-} from '../../data/other-products';
+	type OtherCategory,
+} from '../../lib/catalog';
 
-export function getStaticPaths() {
-	return OTHER_CATEGORIES.map((category) => ({
+export async function getStaticPaths() {
+	const categories = await fetchOtherCategories();
+
+	return categories.map((category) => ({
 		params: { category: category.slug },
-		props: { slug: category.slug as OtherCategorySlug },
+		props: { category },
 	}));
 }
 
-const { slug } = Astro.props;
-const category = getOtherCategory(slug);
-const products = getCategoryProducts(slug);
+const { category } = Astro.props as { category: OtherCategory };
+const products = (await fetchOtherProducts()).filter((product) => product.category === category.slug);
 const countText = `${products.length} ${products.length === 1 ? 'producto disponible' : 'productos disponibles'}`;
 const categoryName = category.label.toLowerCase();
 ---

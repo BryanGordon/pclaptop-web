@@ -1,7 +1,8 @@
 ---
-import { OFFERS } from '../data/offers'
-import { productHref } from '../data/products'
+import { fetchOffers, productHref } from '../lib/catalog'
 import { formatPrice } from '../utils/format'
+
+const offers = await fetchOffers()
 ---
 
 <section class="section offers" aria-labelledby="offers-title">
@@ -16,7 +17,7 @@ import { formatPrice } from '../utils/format'
 
 		<ul class="offers__grid" data-offers-grid>
 			{
-				OFFERS.map((offer) => (
+				offers.map((offer) => (
 					<li class="offers__item" data-offer>
 						<a class="card offer" href={productHref(offer.slug)}>
 							<div class="offer__media">

@@ -1,6 +1,8 @@
 ---
-import { PRODUCTS, productHref } from '../data/products'
+import { fetchEquipos, productHref } from '../lib/catalog'
 import { formatPrice } from '../utils/format'
+
+const products = await fetchEquipos()
 ---
 
 <section class="section carousel" aria-labelledby="carousel-title">
@@ -21,7 +23,7 @@ import { formatPrice } from '../utils/format'
 		>
 			<ul class="carousel__track" data-carousel-track>
 				{
-					PRODUCTS.map((product) => (
+					products.map((product) => (
 						<li class="carousel__item">
 							<a class="card product" href={productHref(product.slug)}>
 								<div class="product__media">

@@ -1,10 +1,12 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ProductDetail from '../../components/ProductDetail.astro';
-import { PRODUCTS, productHref, type Product } from '../../data/products';
+import { fetchEquipos, productHref, type Product } from '../../lib/catalog';
 
-export function getStaticPaths() {
-	return PRODUCTS.map((product) => ({
+export async function getStaticPaths() {
+	const products = await fetchEquipos()
+
+	return products.map((product) => ({
 		params: { slug: product.slug },
 		props: { product },
 	}));

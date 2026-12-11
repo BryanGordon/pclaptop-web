@@ -2,21 +2,23 @@
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import ProductDetail from '../../../components/ProductDetail.astro';
 import {
-	OTHER_PRODUCTS,
-	getOtherCategory,
+	fetchOtherCategory,
+	fetchOtherProducts,
 	otherProductHref,
 	type OtherProduct,
-} from '../../../data/other-products';
+} from '../../../lib/catalog';
 
-export function getStaticPaths() {
-	return OTHER_PRODUCTS.map((product) => ({
+export async function getStaticPaths() {
+	const products = await fetchOtherProducts();
+
+	return products.map((product) => ({
 		params: { category: product.category, slug: product.slug },
 		props: { product },
 	}));
 }
 
 const { product } = Astro.props as { product: OtherProduct };
-const category = getOtherCategory(product.category);
+const category = await fetchOtherCategory(product.category);
 ---
 
 <BaseLayout
