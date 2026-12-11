@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import BackLink from '../../components/BackLink.astro';
 import PageHeader from '../../components/PageHeader.astro';
 ---
 
@@ -10,7 +11,7 @@ import PageHeader from '../../components/PageHeader.astro';
 	/>
 
 	<div class="container settings">
-		<a class="settings__back" href="/cuenta">← Volver a mi cuenta</a>
+		<BackLink href="/cuenta">Volver a mi cuenta</BackLink>
 
 		<section class="settings__section" aria-labelledby="settings-email-title">
 			<header class="settings__heading">
@@ -292,17 +293,6 @@ import PageHeader from '../../components/PageHeader.astro';
 		gap: var(--gap);
 		max-width: 800px;
 		padding-bottom: calc(var(--section-space) * 2);
-	}
-
-	.settings__back {
-		justify-self: start;
-		color: var(--color-text-muted);
-		font-size: var(--text-sm);
-		font-weight: 600;
-	}
-
-	.settings__back:hover {
-		color: var(--color-text);
 	}
 
 	.settings__section {

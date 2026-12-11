@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import BackLink from '../../components/BackLink.astro';
 import PageHeader from '../../components/PageHeader.astro';
 import { ORDERS, type Order } from '../../data/orders';
 import { WHATSAPP_URL } from '../../data/contact';
@@ -19,7 +20,7 @@ const orderUnits = (order: Order) =>
 	/>
 
 	<div class="container orders">
-		<a class="orders__back" href="/cuenta">← Volver a mi cuenta</a>
+		<BackLink href="/cuenta">Volver a mi cuenta</BackLink>
 
 		<ul class="orders__grid">
 			{ORDERS.map((order) => {
@@ -97,15 +98,8 @@ const orderUnits = (order: Order) =>
 		padding-bottom: calc(var(--section-space) * 2);
 	}
 
-	.orders__back {
-		display: inline-flex;
+	.orders :global(.back-link) {
 		margin-bottom: var(--gap);
-		color: var(--color-text-muted);
-		font-size: var(--text-sm);
-	}
-
-	.orders__back:hover {
-		color: var(--color-heading);
 	}
 
 	.orders__grid {

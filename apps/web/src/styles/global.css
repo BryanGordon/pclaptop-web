@@ -143,6 +143,36 @@ p {
 }
 
 /* ==========================================================================
+   Back link
+   ========================================================================== */
+
+/* The single "go back" affordance for the whole site: catalogue columns,
+   account sections and the cart all use it. It is self-contained on purpose —
+   a page only adds its own spacing, never its own colour, weight or hover. */
+.back-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	justify-self: start;
+	color: var(--color-text);
+	font-weight: 600;
+	transition:
+		color var(--transition-base),
+		transform var(--transition-base);
+}
+
+.back-link svg {
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+}
+
+.back-link:hover {
+	color: var(--color-heading);
+	transform: translateX(2px);
+}
+
+/* ==========================================================================
    Buttons
    ========================================================================== */
 

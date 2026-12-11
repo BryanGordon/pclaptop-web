@@ -1,0 +1,18 @@
+---
+/* Shared "back" link used by every page that returns to a parent view. The look
+   lives in `global.css` (`.back-link`); this component only adds the sprite
+   icon so the arrow is never written by hand. Pages pass the destination and
+   the visible label, nothing else. */
+interface Props {
+	href: string
+}
+
+const { href } = Astro.props
+---
+
+<a class="back-link" href={href}>
+	<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+		<use href="/icons.svg#icon-back"></use>
+	</svg>
+	<slot />
+</a>

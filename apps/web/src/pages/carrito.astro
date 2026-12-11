@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import BackLink from '../components/BackLink.astro';
 import PageHeader from '../components/PageHeader.astro';
 ---
 
@@ -13,7 +14,7 @@ import PageHeader from '../components/PageHeader.astro';
 	/>
 
 	<div class="container cart" data-cart-page>
-		<a class="cart__back" href="/equipos">← Seguir comprando</a>
+		<BackLink href="/equipos">Seguir comprando</BackLink>
 
 		<div class="cart__empty" data-cart-empty hidden>
 			<p>Tu carrito está vacío.</p>
@@ -338,15 +339,8 @@ if (page) {
 		padding-bottom: calc(var(--section-space) * 2);
 	}
 
-	.cart__back {
-		display: inline-flex;
+	.cart .back-link {
 		margin-bottom: var(--gap);
-		color: var(--color-text-muted);
-		font-size: var(--text-sm);
-	}
-
-	.cart__back:hover {
-		color: var(--color-heading);
 	}
 
 	.cart__empty {

@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import BackLink from '../../components/BackLink.astro';
 import PageHeader from '../../components/PageHeader.astro';
 import { INVOICES } from '../../data/invoices';
 import { formatDate, formatPrice } from '../../utils/format';
@@ -12,7 +13,7 @@ import { formatDate, formatPrice } from '../../utils/format';
 	/>
 
 	<div class="container invoices">
-		<a class="invoices__back" href="/cuenta">← Volver a mi cuenta</a>
+		<BackLink href="/cuenta">Volver a mi cuenta</BackLink>
 
 		<ul class="invoices__grid">
 			{INVOICES.map((invoice) => (
@@ -71,15 +72,8 @@ import { formatDate, formatPrice } from '../../utils/format';
 		padding-bottom: calc(var(--section-space) * 2);
 	}
 
-	.invoices__back {
-		display: inline-flex;
+	.invoices :global(.back-link) {
 		margin-bottom: var(--gap);
-		color: var(--color-text-muted);
-		font-size: var(--text-sm);
-	}
-
-	.invoices__back:hover {
-		color: var(--color-heading);
 	}
 
 	.invoices__grid {
