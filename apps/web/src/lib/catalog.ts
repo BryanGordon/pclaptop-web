@@ -91,20 +91,24 @@ const read = async <T>(path: string): Promise<T> => {
 }
 
 /**
- * One request per resource per build. A failure is not cached, so a retry from
- * the dev server asks again instead of replaying the error.
+ * One request per resource per build: otherwise the 36 pages ask for the same
+ * three resources dozens of times. Development is deliberately uncached so a
+ * record created in the API shows up on the next request. A failure is never
+ * cached either, so the dev server asks again instead of replaying the error.
  */
 const cache = new Map<string, Promise<unknown>>()
 
 const once = <T>(key: string, load: () => Promise<T>): Promise<T> => {
-  const hit = cache.get(key)
+  const memoise = import.meta.env.PROD
+  const hit = memoise ? cache.get(key) : undefined
   if (hit) return hit as Promise<T>
 
   const pending = load().catch((error: unknown) => {
     cache.delete(key)
     throw error
   })
-  cache.set(key, pending)
+
+  if (memoise) cache.set(key, pending)
   return pending
 }
 
