@@ -1,13 +1,11 @@
 package httpapi
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
 	"pclaptop/api/internal/catalog"
-	"pclaptop/api/internal/store"
 )
 
 // health answers the liveness probe. It is deliberately outside the /api/v1
@@ -19,17 +17,14 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// products serves the collection: GET lists, POST creates. Any other verb gets
-// the contract envelope naming the ones the route accepts.
+// products serves the collection. The catalogue is read-only through this API:
+// the CMS owns the data, so the only verb left is GET and every other one gets
+// the contract envelope naming it.
 func (s *Server) products(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		s.listProducts(w, r)
-	case http.MethodPost:
-		s.createProduct(w, r)
-	default:
-		allowMethods(w, http.MethodGet, http.MethodPost)
+	if !allowGet(w, r) {
+		return
 	}
+	s.listProducts(w, r)
 }
 
 // listProducts serves the catalogue, optionally narrowed with the query
@@ -64,47 +59,12 @@ func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// productItem serves one product: GET reads it, PATCH updates it and DELETE
-// removes it. Any other verb gets the contract envelope naming the ones the
-// route accepts.
-func (s *Server) productItem(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		s.getProduct(w, r)
-	case http.MethodPatch:
-		s.updateProduct(w, r)
-	case http.MethodDelete:
-		s.deleteProduct(w, r)
-	default:
-		allowMethods(w, http.MethodGet, http.MethodPatch, http.MethodDelete)
-	}
-}
-
-// getProduct serves one product by slug.
-func (s *Server) getProduct(w http.ResponseWriter, r *http.Request) {
-	slug := r.PathValue("slug")
-	product, err := s.store.GetProduct(r.Context(), slug)
-	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusNotFound, codeNotFound, fmt.Sprintf("product %q not found", slug))
-		return
-	}
-	if err != nil {
-		s.internalError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, itemResponse[catalog.Product]{Data: product})
-}
-
-// categories serves the collection: GET lists, POST creates.
+// categories serves the collection. Read-only for the same reason as products.
 func (s *Server) categories(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		s.listCategories(w, r)
-	case http.MethodPost:
-		s.createCategory(w, r)
-	default:
-		allowMethods(w, http.MethodGet, http.MethodPost)
+	if !allowGet(w, r) {
+		return
 	}
+	s.listCategories(w, r)
 }
 
 // listCategories serves every category, ready for the storefront menus.
@@ -126,36 +86,6 @@ func (s *Server) listCategories(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// categoryItem serves one category: GET reads it, PATCH updates it and DELETE
-// removes it.
-func (s *Server) categoryItem(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		s.getCategory(w, r)
-	case http.MethodPatch:
-		s.updateCategory(w, r)
-	case http.MethodDelete:
-		s.deleteCategory(w, r)
-	default:
-		allowMethods(w, http.MethodGet, http.MethodPatch, http.MethodDelete)
-	}
-}
-
-// getCategory serves one category by slug.
-func (s *Server) getCategory(w http.ResponseWriter, r *http.Request) {
-	slug := r.PathValue("slug")
-	category, err := s.store.GetCategory(r.Context(), slug)
-	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusNotFound, codeNotFound, fmt.Sprintf("category %q not found", slug))
-		return
-	}
-	if err != nil {
-		s.internalError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, itemResponse[catalog.Category]{Data: category})
-}
-
 // notFound answers every path the router does not know.
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusNotFound, codeNotFound,
@@ -174,8 +104,8 @@ func (s *Server) internalError(w http.ResponseWriter, r *http.Request, err error
 	writeError(w, http.StatusInternalServerError, codeInternal, "the server could not complete the request")
 }
 
-// allowGet guards the endpoints that only read: the probe and the single-item
-// routes. It answers 405 with the contract envelope when the method is not GET.
+// allowGet guards the endpoints that only read: the probe and both collections.
+// It answers 405 with the contract envelope when the method is not GET.
 func allowGet(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method == http.MethodGet {
 		return true

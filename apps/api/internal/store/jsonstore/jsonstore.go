@@ -17,8 +17,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"sort"
-	"strings"
 	"sync"
 
 	"pclaptop/api/internal/catalog"
@@ -180,113 +178,13 @@ func (s *Store) ListProducts(_ context.Context, filter store.ProductFilter) ([]c
 
 	out := make([]catalog.Product, 0, len(s.products))
 	for _, p := range s.products {
-		if !matchesProduct(p, filter) {
+		if !store.MatchProduct(p, filter) {
 			continue
 		}
 		out = append(out, p)
 	}
-	sortProducts(out, filter.Sort)
+	store.SortProducts(out, filter.Sort)
 	return out, nil
-}
-
-// sortProducts applies the requested order after filtering. The empty sort and
-// any value this adapter does not know keep the store's natural order; the HTTP
-// layer rejects unknown values before they reach here.
-func sortProducts(products []catalog.Product, order store.ProductSort) {
-	switch order {
-	case store.SortName:
-		sort.SliceStable(products, func(i, j int) bool {
-			return productNameLess(products[i], products[j])
-		})
-	case store.SortRecent:
-		sort.SliceStable(products, func(i, j int) bool {
-			left, right := products[i], products[j]
-			if !left.CreatedAt.Equal(right.CreatedAt) {
-				return left.CreatedAt.After(right.CreatedAt)
-			}
-			return productNameLess(left, right)
-		})
-	}
-}
-
-// productNameLess compares the visible model name case-insensitively and falls
-// back to the slug so two products with the same name still have a stable order.
-func productNameLess(left, right catalog.Product) bool {
-	leftName := strings.ToLower(left.Model)
-	rightName := strings.ToLower(right.Model)
-	if leftName != rightName {
-		return leftName < rightName
-	}
-	return left.Slug < right.Slug
-}
-
-func matchesProduct(p catalog.Product, filter store.ProductFilter) bool {
-	if filter.Category != "" && p.Category != filter.Category {
-		return false
-	}
-
-	brand, cpu, gpuSeries, ram := "", "", "", ""
-	var storage []string
-	if p.Tags != nil {
-		brand = p.Tags.Brand
-		cpu = p.Tags.CPU
-		gpuSeries = p.Tags.GPUSeries
-		ram = p.Tags.RAM
-		storage = p.Tags.Storage
-	}
-
-	if !matchesOneOf(filter.Brands, brand) ||
-		!matchesOneOf(filter.CPUs, cpu) ||
-		!matchesOneOf(filter.GPUSeries, gpuSeries) ||
-		!matchesOneOf(filter.RAM, ram) ||
-		!matchesOneOfAny(filter.Storage, storage) {
-		return false
-	}
-
-	if filter.Offer != nil && p.OnOffer != *filter.Offer {
-		return false
-	}
-	if filter.CreatedAfter != nil && p.CreatedAt.Before(*filter.CreatedAfter) {
-		return false
-	}
-	if filter.CreatedBefore != nil && !p.CreatedAt.Before(*filter.CreatedBefore) {
-		return false
-	}
-	if filter.PriceMin != nil && p.Price.Amount < *filter.PriceMin {
-		return false
-	}
-	if filter.PriceMax != nil && p.Price.Amount > *filter.PriceMax {
-		return false
-	}
-	return true
-}
-
-// matchesOneOf reports whether value is one of the selected ones. An empty
-// selection is not a constraint.
-func matchesOneOf(selected []string, value string) bool {
-	if len(selected) == 0 {
-		return true
-	}
-	for _, candidate := range selected {
-		if candidate == value {
-			return true
-		}
-	}
-	return false
-}
-
-// matchesOneOfAny is the same rule for a facet a product can repeat: any of the
-// product's values is enough.
-func matchesOneOfAny(selected, values []string) bool {
-	if len(selected) == 0 {
-		return true
-	}
-	for _, value := range values {
-		if matchesOneOf(selected, value) {
-			return true
-		}
-	}
-	return false
 }
 
 // GetProduct returns one product by slug, or store.ErrNotFound.

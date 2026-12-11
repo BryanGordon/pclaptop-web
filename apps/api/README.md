@@ -1,8 +1,8 @@
-# API (Go) — phase 1
+# API (Go)
 
-REST API over JSON files. The data source sits behind a port, so moving to
-Supabase or a CMS later replaces one adapter and leaves the HTTP layer, the
-contracts and the front-end untouched.
+REST API over the Sanity catalogue, read-only towards the storefront. The data
+source sits behind a port, so the CMS reader and the original JSON adapter are
+interchangeable: the HTTP layer, the contracts and the front-end never change.
 
 The struct tags in `internal/catalog` are the single source of truth for the wire
 shape: they generate the JSON Schema the API validates against and, from it, the
@@ -21,14 +21,15 @@ apps/api
 │   ├── schemagen/        # reflection: structs → JSON Schema (generator only)
 │   ├── config/           # environment → Config (defaults everywhere)
 │   ├── store/            # the port: Store interface, Err* sentinels, ProductFilter
-│   │   └── jsonstore/    # adapter: loads data/*.json and writes changes back
+│   │   ├── sanitystore/  # default adapter: one GROQ query + a short TTL cache
+│   │   └── jsonstore/    # alternative adapter: data/*.json (API-only mode)
 │   └── httpapi/          # routes, envelopes, CORS, request log, panic recovery
 └── data/                 # JSON files (not committed yet)
 ```
 
-Only `internal/store/jsonstore` knows the catalogue lives in files. `cmd/api/main.go`
-is the single place that chooses an implementation — that is the seam for the
-database or CMS migration.
+Only the adapters under `internal/store` know where the catalogue lives.
+`cmd/api/main.go` is the single place that chooses one — `sanitystore` by default,
+`jsonstore` when `PCL_API_CATALOGUE_SOURCE=json`.
 
 ## One source for the shapes
 
@@ -48,13 +49,11 @@ internal/catalog/*.go ──(cmd/gen-schema)──▶ internal/catalogschema/*.s
 - `catalog.Product.Validate()` and `Category.Validate()` marshal the record and
   validate it against the embedded schema, so the server and the contract cannot
   drift apart.
-- `product.schema.json` describes the stored product and
-  `product-input.schema.json` the `POST` body: the same document minus the fields
-  the server stamps (`createdAt`). `product-update.schema.json` and
-  `category-update.schema.json` describe the `PATCH` bodies: the editable subset,
-  all optional, with `minProperties: 1` so an empty patch is rejected. A test
-  compares the field sets, so adding a field to one struct and forgetting another
-  fails the build instead of drifting.
+- `product.schema.json` describes the stored product. The input and update
+  documents (`product-input`, `product-update`, `category-update`) describe the
+  bodies the store used to accept; the store port still references them, so they
+  keep being generated and a test keeps their field sets aligned. No HTTP route
+  accepts those bodies any more.
 - Only the rules a schema cannot express stay in Go (`internal/catalog/validate.go`):
   unique slugs, every product pointing at a declared category and every tag value
   declared in the filter vocabulary.
@@ -81,18 +80,15 @@ survive a test run.
 | --- | --- | --- |
 | `GET` | `/healthz` | `{ "status": "ok" }` |
 | `GET` | `/api/v1/products` (filters and sort below) | `{ "data": [Product], "meta": { "count": n } }` |
-| `POST` | `/api/v1/products` (body below) | `201`, `{ "data": Product }` + `Location` |
-| `GET` | `/api/v1/products/{slug}` | `{ "data": Product }` |
-| `PATCH` | `/api/v1/products/{slug}` (body below) | `200`, `{ "data": Product }` |
-| `DELETE` | `/api/v1/products/{slug}` | `204`, no body |
 | `GET` | `/api/v1/categories` | `{ "data": [Category], "meta": { "count": n } }` |
-| `POST` | `/api/v1/categories` (body below) | `201`, `{ "data": Category }` + `Location` |
-| `GET` | `/api/v1/categories/{slug}` | `{ "data": Category }` |
-| `PATCH` | `/api/v1/categories/{slug}` (body below) | `200`, `{ "data": Category }` |
-| `DELETE` | `/api/v1/categories/{slug}` | `204`, no body; `409` while products point at it |
 | `POST` | `/api/v1/auth/login` (body below) | `200`, `{ "data": User }` + `Set-Cookie` |
 | `GET` | `/api/v1/auth/me` | `200`, `{ "data": User }` |
 | `POST` | `/api/v1/auth/logout` | `204`, clears the session cookie |
+
+The catalogue surface is read-only: the storefront only lists, so a write verb on
+either collection answers `405 method_not_allowed` with `Allow: GET`, and the
+per-record paths (`/products/{slug}`, `/categories/{slug}`) no longer exist. A
+detail page is built from the list it already fetched.
 
 The query string is part of the contract, not decoration. `/api/v1/products`
 accepts only these parameters, each at most once except the tag facets, which can
@@ -132,124 +128,20 @@ it, so it answers normally instead of failing.
 
 Every failure uses the same envelope: `{ "error": { "code", "message" } }`, with
 codes `invalid_query`, `invalid_body`, `not_found`, `method_not_allowed`,
-`conflict`, `payload_too_large`, `unsupported_media_type` and `internal`. Unknown
-routes and wrong methods answer JSON too — nothing falls back to plain text.
+`payload_too_large`, `unsupported_media_type`, `invalid_credentials`,
+`unauthenticated`, `auth_unavailable` and `internal`. Unknown routes and wrong
+methods answer JSON too — nothing falls back to plain text.
 
-## Creating records
+## Writes
 
-`POST /api/v1/products` and `POST /api/v1/categories` store one record and answer
-`201` with the resource as a later `GET` would return it, plus a `Location` header
-with its new URL.
+The API does not accept writes. The catalogue is edited in the CMS that feeds the
+store, and the API only serves the result: creating, editing and deleting happen
+where the data is authored, so no HTTP path can change the catalogue.
 
-- `Content-Type: application/json` is required (`415 unsupported_media_type`
-  otherwise) and the body is capped at 1 MiB (`413 payload_too_large`).
-- The product body is the resource without the fields the server owns:
-  `createdAt` (stamped from the server clock, which is what makes `?new=true`
-  honest for created records) and the image dimensions (`width` and `height`).
-  Sending any of them is a `400 invalid_body`, not a field that gets ignored.
-  The stored image keeps `width`/`height` as optional positive pixel counts:
-  omitted or `null` means "unknown" and the client sizes the box, while `0`,
-  `-0` and negative numbers are rejected.
-- The category body is the resource itself:
-  `{ "slug", "label", "description"?, "image"? }`. `image` is
-  optional and uses the same `url`/`alt` shape as a product image; it is what the
-  home tiles render, and the CMS is what guarantees a published category has one.
-- The same schema that guards the files validates the body, and the catalogue
-  rules then run against the stored data: the category must exist and every tag
-  must be declared in `filters.json`, otherwise `400 invalid_body`.
-- `slug` is required and unique: a duplicate answers `409 conflict` with `the
-  resource already exists`, and the server never invents suffixes. The message
-  names neither the field nor the taken value; both are logged on the server.
-- An `invalid_body` message is deliberately terse: it says which contract the body
-  did not match and nothing else. The schema knows the missing fields, the patterns
-  and the properties it rejects; echoing that back would hand a client a map of the
-  validation, so the detail is logged on the server instead. The same goes for the
-  catalogue rules: the message names the offending value, never the vocabulary
-  behind it.
-
-```bash
-curl -i -X POST http://localhost:8080/api/v1/products \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "slug": "monitor-27",
-    "model": "Monitor 27",
-    "category": "monitores",
-    "price": { "amount": 220, "currency": "USD" },
-    "specs": ["27 pulgadas", "144Hz"],
-    "image": { "url": "/media/monitores/monitor-27.webp", "alt": "Monitor 27" },
-    "tags": { "brand": "lg" }
-  }'
-```
-
-> **No authentication yet.** The write endpoints are open on purpose for this
-> phase: do not expose the port outside a trusted machine until auth lands with
-> the CMS. `POST`, `PATCH` and `DELETE` are the write verbs; `PUT` answers
-> `405`.
-
-The JSON adapter rewrites `products.json` or `categories.json` atomically — a
-temporary file in the same directory, flushed and renamed over the original —
-and only then updates memory. A crash mid-write keeps the previous file, and a
-failed write leaves the catalogue as it was.
-
-## Updating records
-
-`PATCH /api/v1/products/{slug}` and `PATCH /api/v1/categories/{slug}` edit one
-record and answer `200` with the resource as a later `GET` would return it. PATCH
-is partial: only the keys present in the body change, and every absent key keeps
-its stored value.
-
-- The product accepts `model`, `category`, `price.amount`, `specs`, `image`
-  (`url` and `alt`), `tags`, `onOffer` and `offerPrice`. The server-owned fields
-  are not editable: `slug` identifies the resource in the path, `price.currency`
-  is fixed at creation, `createdAt` is the server clock and the image dimensions
-  (`width`/`height`) come from the media step. Sending any of them is a
-  `400 invalid_body`, exactly like `POST`.
-- The category accepts `label`, `description` and `image` (`url` and `alt`).
-  `slug` is not editable and sending it is a `400 invalid_body`.
-- A `price` object in the body must carry `amount`; the stored `currency` never
-  changes. To clear an optional value, send `null`: `tags: null` and
-  `offerPrice: null` on a product, `image: null` on a category, and
-  `description: ""` clears the text. Replacing a product image keeps
-  `width`/`height` only when the `url` is unchanged; a new `url` resets them
-  because the old dimensions described another image.
-- An empty body (`{}`, or no bytes at all) is a `400 invalid_body`: a PATCH that
-  changes nothing is a mistake, not a silent no-op. `Content-Type` and the 1 MiB
-  cap work as in `POST` (`415 unsupported_media_type`, `413 payload_too_large`).
-  The zod contract cannot express the schema's `minProperties: 1`, so
-  `updateProductSchema`/`updateCategorySchema` accept `{}`; the API still rejects
-  it.
-- After applying the change the resulting record is validated against the schema
-  and the catalogue rules (the category must exist, the tags must be declared),
-  so a change that would leave a broken record is rejected with
-  `400 invalid_body`. A slug that does not exist is a `404 not_found` naming the
-  requested slug.
-
-```bash
-curl -i -X PATCH http://localhost:8080/api/v1/products/monitor-27 \
-  -H 'Content-Type: application/json' \
-  -d '{ "price": { "amount": 199 }, "onOffer": true }'
-```
-
-The merge happens inside the JSON adapter under its mutex, so two concurrent
-PATCH requests serialize and neither overwrites the other; the file is rewritten
-atomically before memory changes, as with every write.
-
-## Deleting records
-
-`DELETE /api/v1/products/{slug}` and `DELETE /api/v1/categories/{slug}` remove one
-record and answer `204` with no body. A slug that does not exist is a `404
-not_found`, so a repeated delete tells the client the record was already gone
-instead of pretending it removed something.
-
-A category a product still points at is a `409 conflict` with `the resource is
-still in use`. Removing it would leave `products.json` referencing a category that
-no longer exists, and the loader rejects that catalogue on the next start, so the
-client has to delete or move those products first. The reason (which category,
-how many products) is logged on the server, never returned.
-
-```bash
-curl -i -X DELETE http://localhost:8080/api/v1/products/monitor-27
-```
+The store port (`internal/store`) still declares the write operations because the
+JSON adapter implements them, and that path stays usable in the API-only mode.
+No route reaches them: `sanitystore` rejects them explicitly, and the JSON adapter
+keeps its atomic writes for the day this project runs without a CMS again.
 
 ## Authentication
 
@@ -279,18 +171,43 @@ catalogue, but it cannot carry credentials, so the browser will not send the
 session cookie. The allowed request headers include `Content-Type` and
 `Authorization`.
 
-The Astro client reads `PUBLIC_API_BASE_URL` at build time; its default is
-`http://localhost:8080`. The account pages and the payment action validate the
-session against `/api/v1/auth/me`. Catalogue write endpoints remain open because
-the CMS owns administrative authentication.
+The Astro client reads `PUBLIC_API_URL` at build time; its default is
+`http://localhost:8080`. The catalogue reads it while building and the account
+pages and the payment action use it in the browser, so the variable is
+`PUBLIC_API_URL` for both.
 
-## Data files
+## Where the catalogue comes from
 
-`PCL_API_DATA_DIR` (default `./data`, relative to the process directory).
+`sanitystore` is the default adapter. It sends one GROQ query to the Content Lake
+(`https://<project>.api.sanity.io/v<version>/data/query/<dataset>`) with
+`perspective=published`, so an unpublished draft never reaches the storefront, and
+it returns the products, the categories and the filter vocabulary together,
+projects each document into the wire shape and keeps the answer in memory for
+`PCL_SANITY_CACHE_TTL` (60 s). The dataset is public, so reading needs no token;
+`PCL_SANITY_TOKEN` exists for a private or rate-limited one.
+
+The storefront is static and reads the catalogue a handful of times per build.
+The TTL is what keeps page views from turning into billed requests on the free
+plan; a refresh that fails while a copy is cached logs the reason and serves the
+copy.
+
+A document the Studio shows as invalid is skipped and named in the log instead of
+stopping the process: a draft product without a picture must not take the demo
+down. A product whose category or tag is not declared is kept, and the rule it
+breaks is logged, because the catalogue is only as correct as the content.
+
+`PCL_API_CATALOGUE_SOURCE=json` switches back to the files below, write path
+included.
+
+## Data files (JSON mode)
+
+Only read when `PCL_API_CATALOGUE_SOURCE=json`. `PCL_API_DATA_DIR` (default
+`./data`, relative to the process directory).
 Three optional files: `categories.json`, `products.json` and `filters.json`. The
-API rewrites `products.json` and `categories.json` when a record is created,
-updated or deleted; `filters.json` is only read, because its values are the
-vocabulary the write path validates against.
+JSON adapter loads all three and can rewrite `products.json` and
+`categories.json`; `filters.json` is only read, because its values are the
+vocabulary the catalogue rules validate against. No route triggers a rewrite
+today: writes live in the CMS.
 
 | File | Shape |
 | --- | --- |
@@ -340,9 +257,10 @@ API runs before any catalogue exists.
 ### The filter vocabulary
 
 `filters.json` is the list of values each tag facet accepts. It lives in data, not
-in code, because the user creates the tags in the CMS: a new brand or a new GPU
-series is an edit to this file, never a deploy. The only part in code is the set of
-facets themselves (`brand`, `cpu`, `gpuSeries`, `ram`, `storage`).
+in code, because the user creates the tags in the Studio: a new brand or a new GPU
+series is an edit there (or in `filters.json` in the JSON mode), never a deploy.
+The only part in code is the set of facets themselves (`brand`, `cpu`,
+`gpuSeries`, `ram`, `storage`).
 
 The JSON Schema checks the shape of a tag (a lowercase slug) and the loader checks
 membership, exactly like a product pointing at a declared category. When the file
@@ -378,7 +296,13 @@ pnpm contracts:check   # validates the running API against the zod schemas
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PCL_API_ADDR` | `:8080` | listen address |
+| `PCL_API_CATALOGUE_SOURCE` | `sanity` | `sanity` reads the CMS, `json` reads the files |
 | `PCL_API_DATA_DIR` | `./data` | directory the JSON adapter reads |
+| `PCL_SANITY_PROJECT_ID` | `8egd5wh9` | Sanity project |
+| `PCL_SANITY_DATASET` | `production` | dataset the API reads |
+| `PCL_SANITY_API_VERSION` | `2024-10-01` | Content Lake API version |
+| `PCL_SANITY_TOKEN` | empty | optional bearer token for a private dataset |
+| `PCL_SANITY_CACHE_TTL` | `60s` | how long one answer is reused |
 | `PCL_API_CORS_ORIGINS` | `http://localhost:4321` | comma-separated allowed origins |
 | `PCL_SUPABASE_URL` | empty | Supabase project URL; empty disables auth |
 | `PCL_SUPABASE_ANON_KEY` | empty | Supabase anon key; empty disables auth |
@@ -400,13 +324,10 @@ covers projects using asymmetric signing keys.
 
 - No catalogue data is committed; the files are created when the real content
   arrives.
-- The storefront only calls the API for authentication; catalogue pages still
-  read their local data.
-- Catalogue write endpoints remain open; the CMS owns administrative
-  authentication. Supabase auth only protects account pages and payment.
+- The storefront reads the catalogue from this API and authenticates against it.
+  The catalogue itself is authored in Sanity, not here.
+- The API has no write routes. Admin authentication belongs to the CMS; Supabase
+  auth only protects account pages and payment.
 - No purchase logic: the cart stays in `localStorage` and checkout is still a
   placeholder.
-- No `PUT`: records are created, read, edited with `PATCH` and deleted. `DELETE`
-  of a category still referenced by a product answers `409`; delete or move its
-  products first.
 - No pagination.

@@ -91,9 +91,10 @@ import hero from '@media/banners/hero_pc.webp';
 <img src={hero.src} alt="..." width="1052" height="591" />
 ```
 
-The catalogue itself comes from the API, and those pictures are served by the
-storefront at `/media/*` (see below) instead of being imported, because the URL
-arrives as data.
+The catalogue itself comes from the API. In the Sanity-backed mode the product
+pictures are absolute `cdn.sanity.io` URLs; the JSON mode serves them from
+`media/` at the repo root, which the storefront publishes at `/media/*` (see
+below). Both arrive as data and are rendered as they come.
 
 ## Catalogue data
 
@@ -115,10 +116,12 @@ pnpm build   # fails with the unreadable URL if the API is down
 PUBLIC_API_URL=https://api.example.com pnpm build
 ```
 
-Product pictures arrive as root-relative `/media/...` URLs, so the storefront
-serves the monorepo `media/` folder itself: the dev server mounts it through a
-Vite middleware and `pnpm build` copies it to `apps/web/dist/media`. That keeps
-one URL in development and production, and the API host out of the markup.
+Product pictures arrive either as absolute Sanity CDN URLs (the default mode) or
+as root-relative `/media/...` URLs (the JSON mode). The storefront serves the
+monorepo `media/` folder itself, so those relative URLs work in development and
+production: the dev server mounts it through a Vite middleware and `pnpm build`
+copies it to `apps/web/dist/media`. The CDN URLs are used untouched, which keeps
+the API host and the media host out of the code.
 
 ## Design constraints
 

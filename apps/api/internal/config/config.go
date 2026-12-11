@@ -5,14 +5,21 @@ package config
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Environment variables. They are prefixed to keep them apart from anything
 // else running on the machine.
 const (
 	envAddr              = "PCL_API_ADDR"
+	envCatalogueSource   = "PCL_API_CATALOGUE_SOURCE"
 	envDataDir           = "PCL_API_DATA_DIR"
 	envCORSOrigins       = "PCL_API_CORS_ORIGINS"
+	envSanityProjectID   = "PCL_SANITY_PROJECT_ID"
+	envSanityDataset     = "PCL_SANITY_DATASET"
+	envSanityAPIVersion  = "PCL_SANITY_API_VERSION"
+	envSanityToken       = "PCL_SANITY_TOKEN"
+	envSanityCacheTTL    = "PCL_SANITY_CACHE_TTL"
 	envSupabaseURL       = "PCL_SUPABASE_URL"
 	envSupabaseAnonKey   = "PCL_SUPABASE_ANON_KEY"
 	envSupabaseJWTSecret = "PCL_SUPABASE_JWT_SECRET"
@@ -25,11 +32,27 @@ const (
 type Config struct {
 	// Addr is the listen address, e.g. ":8080".
 	Addr string
-	// DataDir is the directory the JSON store reads from. Relative paths resolve
-	// against the process working directory.
+	// CatalogueSource picks the store adapter: "sanity" reads the CMS, "json"
+	// reads the local files (the API-only mode). Anything else falls back to
+	// "sanity", the source of truth today.
+	CatalogueSource string
+	// DataDir is the directory the JSON adapter reads from. Relative paths
+	// resolve against the process working directory.
 	DataDir string
 	// CORSOrigins are the browser origins allowed to call the API.
 	CORSOrigins []string
+
+	// Sanity connection. The project and dataset have the values the Studio
+	// uses, so the API starts with no environment at all.
+	SanityProjectID  string
+	SanityDataset    string
+	SanityAPIVersion string
+	// SanityToken is optional: the dataset is public. Setting it makes the API
+	// send a bearer token, which a private dataset or a rate limit would need.
+	SanityToken string
+	// SanityCacheTTL is how long one answer from Sanity is reused. The project
+	// runs on the free plan, so the default is deliberately short but not zero.
+	SanityCacheTTL time.Duration
 
 	// SupabaseURL and SupabaseAnonKey enable the auth endpoints. Empty values
 	// leave the catalogue working and make auth answer unavailable.
@@ -52,8 +75,14 @@ type Config struct {
 func Load(getenv func(string) string) Config {
 	return Config{
 		Addr:                valueOrDefault(getenv(envAddr), ":8080"),
+		CatalogueSource:     catalogueSource(getenv(envCatalogueSource)),
 		DataDir:             valueOrDefault(getenv(envDataDir), "./data"),
 		CORSOrigins:         splitOrigins(getenv(envCORSOrigins)),
+		SanityProjectID:     valueOrDefault(getenv(envSanityProjectID), "8egd5wh9"),
+		SanityDataset:       valueOrDefault(getenv(envSanityDataset), "production"),
+		SanityAPIVersion:    valueOrDefault(getenv(envSanityAPIVersion), "2024-10-01"),
+		SanityToken:         valueOrDefault(getenv(envSanityToken), ""),
+		SanityCacheTTL:      durationOrDefault(getenv(envSanityCacheTTL), time.Minute),
 		SupabaseURL:         valueOrDefault(getenv(envSupabaseURL), ""),
 		SupabaseAnonKey:     valueOrDefault(getenv(envSupabaseAnonKey), ""),
 		SupabaseJWTSecret:   valueOrDefault(getenv(envSupabaseJWTSecret), ""),
@@ -61,6 +90,25 @@ func Load(getenv func(string) string) Config {
 		AuthCookieName:      valueOrDefault(getenv(envAuthCookieName), "pcl_session"),
 		AuthCookieSecure:    boolOrDefault(getenv(envAuthCookieSecure), false),
 	}
+}
+
+// catalogueSource keeps an unknown value from selecting nothing: only the
+// literal "json" switches to the local files, which is the explicit opt-in.
+func catalogueSource(raw string) string {
+	if strings.EqualFold(strings.TrimSpace(raw), "json") {
+		return "json"
+	}
+	return "sanity"
+}
+
+// durationOrDefault keeps an unparsable TTL from disabling the cache by
+// accident.
+func durationOrDefault(value string, fallback time.Duration) time.Duration {
+	parsed, err := time.ParseDuration(strings.TrimSpace(value))
+	if err != nil {
+		return fallback
+	}
+	return parsed
 }
 
 func valueOrDefault(value, fallback string) string {

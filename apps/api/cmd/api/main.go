@@ -23,7 +23,9 @@ import (
 	"pclaptop/api/internal/auth"
 	"pclaptop/api/internal/config"
 	"pclaptop/api/internal/httpapi"
+	"pclaptop/api/internal/store"
 	"pclaptop/api/internal/store/jsonstore"
+	"pclaptop/api/internal/store/sanitystore"
 )
 
 func main() {
@@ -47,10 +49,33 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Phase 1: JSON files on disk. The rest of the program only sees store.Store.
-	catalogue, err := jsonstore.Load(cfg.DataDir, log)
-	if err != nil {
-		return fmt.Errorf("loading catalogue: %w", err)
+	// The store adapter is the only thing that knows where the catalogue lives.
+	// Sanity is the source of truth now; the JSON files stay available as the
+	// API-only mode (`PCL_API_CATALOGUE_SOURCE=json`), which keeps their write
+	// path usable the day this project runs without a CMS again.
+	var catalogue store.Store
+	switch cfg.CatalogueSource {
+	case "json":
+		loaded, err := jsonstore.Load(cfg.DataDir, log)
+		if err != nil {
+			return fmt.Errorf("loading catalogue: %w", err)
+		}
+		catalogue = loaded
+		log.Info("catalogue source", "source", "json", "dataDir", cfg.DataDir)
+	default:
+		remote := sanitystore.New(sanitystore.Config{
+			ProjectID:  cfg.SanityProjectID,
+			Dataset:    cfg.SanityDataset,
+			APIVersion: cfg.SanityAPIVersion,
+			Token:      cfg.SanityToken,
+			CacheTTL:   cfg.SanityCacheTTL,
+			Logger:     log,
+		})
+		if err := remote.Load(ctx); err != nil {
+			return fmt.Errorf("loading catalogue from Sanity: %w", err)
+		}
+		catalogue = remote
+		log.Info("catalogue source", "source", "sanity", "cacheTTL", cfg.SanityCacheTTL)
 	}
 
 	// Auth is optional so the catalogue can run before Supabase is configured.
@@ -88,7 +113,7 @@ func run() error {
 	go func() {
 		log.Info("api listening",
 			"addr", cfg.Addr,
-			"dataDir", cfg.DataDir,
+			"catalogueSource", cfg.CatalogueSource,
 			"corsOrigins", cfg.CORSOrigins,
 		)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

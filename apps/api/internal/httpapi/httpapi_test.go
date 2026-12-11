@@ -265,19 +265,11 @@ type productList struct {
 	} `json:"meta"`
 }
 
-type productItem struct {
-	Data catalog.Product `json:"data"`
-}
-
 type categoryList struct {
 	Data []catalog.Category `json:"data"`
 	Meta struct {
 		Count int `json:"count"`
 	} `json:"meta"`
-}
-
-type categoryItem struct {
-	Data catalog.Category `json:"data"`
 }
 
 type errorEnvelope struct {
@@ -345,31 +337,6 @@ func TestListProductsWithNoDataSerialisesAnEmptyArray(t *testing.T) {
 	}
 }
 
-func TestGetProduct(t *testing.T) {
-	rec := do(t, newTestHandler(seededStore()), http.MethodGet, "/api/v1/products/lg-ultragear-24", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", rec.Code)
-	}
-	body := decodeBody[productItem](t, rec)
-	if body.Data.Slug != "lg-ultragear-24" {
-		t.Fatalf("unexpected product: %+v", body.Data)
-	}
-}
-
-func TestGetProductNotFound(t *testing.T) {
-	rec := do(t, newTestHandler(seededStore()), http.MethodGet, "/api/v1/products/nope", nil)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404, got %d", rec.Code)
-	}
-	body := decodeBody[errorEnvelope](t, rec)
-	if body.Error.Code != "not_found" {
-		t.Fatalf("expected code not_found, got %+v", body.Error)
-	}
-	if !strings.Contains(body.Error.Message, "nope") {
-		t.Fatalf("expected the message to name the slug, got %q", body.Error.Message)
-	}
-}
-
 func TestListCategories(t *testing.T) {
 	rec := do(t, newTestHandler(seededStore()), http.MethodGet, "/api/v1/categories", nil)
 	if rec.Code != http.StatusOK {
@@ -378,16 +345,6 @@ func TestListCategories(t *testing.T) {
 	body := decodeBody[categoryList](t, rec)
 	if body.Meta.Count != 2 || len(body.Data) != 2 {
 		t.Fatalf("expected 2 categories, got %d", len(body.Data))
-	}
-}
-
-func TestGetCategoryNotFound(t *testing.T) {
-	rec := do(t, newTestHandler(seededStore()), http.MethodGet, "/api/v1/categories/nope", nil)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404, got %d", rec.Code)
-	}
-	if body := decodeBody[errorEnvelope](t, rec); body.Error.Code != "not_found" {
-		t.Fatalf("expected code not_found, got %+v", body.Error)
 	}
 }
 
@@ -420,39 +377,29 @@ func TestPanicBecomesA500Envelope(t *testing.T) {
 }
 
 func TestMethodNotAllowed(t *testing.T) {
-	t.Run("collection names both verbs", func(t *testing.T) {
-		rec := do(t, newTestHandler(seededStore()), http.MethodPut, "/api/v1/products", nil)
+	for _, path := range []string{"/api/v1/products", "/api/v1/categories"} {
+		rec := do(t, newTestHandler(seededStore()), http.MethodPost, path, nil)
 		if rec.Code != http.StatusMethodNotAllowed {
-			t.Fatalf("expected 405, got %d", rec.Code)
+			t.Fatalf("%s: expected 405, got %d", path, rec.Code)
 		}
 		body := decodeBody[errorEnvelope](t, rec)
 		if body.Error.Code != "method_not_allowed" {
-			t.Fatalf("expected code method_not_allowed, got %+v", body.Error)
+			t.Fatalf("%s: expected code method_not_allowed, got %+v", path, body.Error)
 		}
-		if got := rec.Header().Get("Allow"); got != "GET, POST" {
-			t.Fatalf("expected an Allow: GET, POST header, got %q", got)
+		if got := rec.Header().Get("Allow"); got != "GET" {
+			t.Fatalf("%s: expected an Allow: GET header, got %q", path, got)
 		}
-	})
+	}
+}
 
-	t.Run("item reads, updates and deletes", func(t *testing.T) {
-		rec := do(t, newTestHandler(seededStore()), http.MethodPut, "/api/v1/products/asus-tuf-a15", nil)
-		if rec.Code != http.StatusMethodNotAllowed {
-			t.Fatalf("expected 405, got %d", rec.Code)
-		}
-		if got := rec.Header().Get("Allow"); got != "GET, PATCH, DELETE" {
-			t.Fatalf("expected an Allow: GET, PATCH, DELETE header, got %q", got)
-		}
-	})
-
-	t.Run("collection does not delete", func(t *testing.T) {
-		rec := do(t, newTestHandler(seededStore()), http.MethodDelete, "/api/v1/products", nil)
-		if rec.Code != http.StatusMethodNotAllowed {
-			t.Fatalf("expected 405, got %d", rec.Code)
-		}
-		if got := rec.Header().Get("Allow"); got != "GET, POST" {
-			t.Fatalf("expected an Allow: GET, POST header, got %q", got)
-		}
-	})
+func TestRemovedItemRouteIsA404(t *testing.T) {
+	rec := do(t, newTestHandler(seededStore()), http.MethodGet, "/api/v1/products/lg-ultragear-24", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", rec.Code)
+	}
+	if body := decodeBody[errorEnvelope](t, rec); body.Error.Code != "not_found" {
+		t.Fatalf("expected code not_found, got %+v", body.Error)
+	}
 }
 
 func TestUnknownRouteIsA404Envelope(t *testing.T) {
