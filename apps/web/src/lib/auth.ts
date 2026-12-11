@@ -1,3 +1,5 @@
+import { API_URL } from './api-url'
+
 export interface AuthUser {
   id: string
   email: string
@@ -9,15 +11,6 @@ export class AuthError extends Error {
     this.name = 'AuthError'
   }
 }
-
-const configuredApiBase = import.meta.env.PUBLIC_API_BASE_URL as string | undefined
-
-/** Browser-facing API base. Override it at build time with PUBLIC_API_BASE_URL. */
-export const API_BASE_URL = (
-  configuredApiBase && configuredApiBase.trim() !== ''
-    ? configuredApiBase
-    : 'http://localhost:8080'
-).replace(/\/+$/, '')
 
 const readUser = (payload: unknown): AuthUser | null => {
   if (typeof payload !== 'object' || payload === null) return null
@@ -37,7 +30,7 @@ const readUser = (payload: unknown): AuthUser | null => {
  * caller should treat as unauthenticated and surface its own message for.
  */
 export const fetchSession = async (): Promise<AuthUser | null> => {
-  const response = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+  const response = await fetch(`${API_URL}/api/v1/auth/me`, {
     credentials: 'include',
     headers: { Accept: 'application/json' },
   })
@@ -69,7 +62,7 @@ export const loginWithPassword = async (
   let response: Response
 
   try {
-    response = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
+    response = await fetch(`${API_URL}/api/v1/auth/login`, {
       method: 'POST',
       credentials: 'include',
       headers: {
@@ -95,7 +88,7 @@ export const logout = async (): Promise<void> => {
   let response: Response
 
   try {
-    response = await fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
+    response = await fetch(`${API_URL}/api/v1/auth/logout`, {
       method: 'POST',
       credentials: 'include',
     })

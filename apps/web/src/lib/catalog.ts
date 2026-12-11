@@ -8,8 +8,7 @@
  * it could not read instead of rendering empty pages.
  */
 
-/** API base URL. Override with PUBLIC_API_URL when the API lives elsewhere. */
-const API_URL = (import.meta.env.PUBLIC_API_URL ?? 'http://localhost:8080').replace(/\/+$/, '')
+import { API_URL } from './api-url'
 
 export interface ProductImage {
   src: string
