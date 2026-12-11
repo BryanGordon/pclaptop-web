@@ -91,6 +91,35 @@ import hero from '@media/banners/hero_pc.webp';
 <img src={hero.src} alt="..." width="1052" height="591" />
 ```
 
+The catalogue itself comes from the API, and those pictures are served by the
+storefront at `/media/*` (see below) instead of being imported, because the URL
+arrives as data.
+
+## Catalogue data
+
+`apps/web` reads the catalogue (products, categories, offers) from the API at
+build time; `astro dev` reads it on every request. The data layer lives in
+`apps/web/src/lib/catalog.ts` — pages never see the wire shapes.
+
+The API must be running whenever the site is built or developed:
+
+```bash
+pnpm api     # terminal 1 — http://localhost:8080
+pnpm dev     # terminal 2
+pnpm build   # fails with the unreadable URL if the API is down
+```
+
+`PUBLIC_API_URL` overrides the API location (default `http://localhost:8080`):
+
+```bash
+PUBLIC_API_URL=https://api.example.com pnpm build
+```
+
+Product pictures arrive as root-relative `/media/...` URLs, so the storefront
+serves the monorepo `media/` folder itself: the dev server mounts it through a
+Vite middleware and `pnpm build` copies it to `apps/web/dist/media`. That keeps
+one URL in development and production, and the API host out of the markup.
+
 ## Design constraints
 
 Fixed by the client — do not change:
