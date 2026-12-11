@@ -17,11 +17,11 @@ Rama `feat/backend-api`. Runner: `pnpm build` (requiere la API levantada con `pn
 
 | ID | Task | Specs | Route | Status | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| T1 | Capa de datos `src/lib/catalog.ts`: fetch tipado, mapeo al modelo de vista y helpers de href | S1, S4, S8 | inline | done | typecheck y build |
-| T2 | Servir `media/` en `/media/*` (dev + copia al build) | S6 | inline | done | imágenes 200 en build |
-| T3 | Componentes y páginas consumen la API: equipos, detalle, otros productos, categoría, detalle, carrusel y ofertas | S1, S5 | inline | done | build de 31+ páginas |
-| T4 | Borrar los módulos de datos ya muertos (`products.ts`, `other-products.ts`, `offers.ts`) | S1 | inline | done | grep sin usos |
-| T5 | Checks e integración: `pnpm check`, `pnpm build` con API, `pnpm lint`, `go test ./...` | S3 | inline | done | ver log |
+| T1 | Capa de datos `src/lib/catalog.ts`: fetch tipado, mapeo al modelo de vista y helpers de href | S1, S4, S8 | inline | done | `700670f`/`5da5540`; `pnpm check` 0 errores |
+| T2 | Servir `media/` en `/media/*` (dev + copia al build) | S6 | inline | done | `700670f`; 22 archivos en `dist/media`, 200 en dev y preview |
+| T3 | Componentes y páginas consumen la API: equipos, detalle, otros productos, categoría, detalle, carrusel y ofertas | S1, S5 | inline | done | `5da5540`; build de 36 páginas |
+| T4 | Borrar los módulos de datos ya muertos (`products.ts`, `other-products.ts`, `offers.ts`) | S1 | inline | done | `5da5540`; sin referencias en `src` |
+| T5 | Checks e integración: `pnpm check`, `pnpm build` con API, `pnpm lint`, `go test ./...` | S3 | inline | done | ver L4 |
 
 ## Log
 
@@ -30,3 +30,13 @@ Rama `feat/backend-api`. Runner: `pnpm build` (requiere la API levantada con `pn
 - **L2** — Alcance decidido: solo catálogo (productos, categorías, ofertas). Los filtros del `Catalog` siguen siendo un panel informativo; conectarlos es otra tarea. `data/banners.ts`, `careers.ts`, `contact.ts`, `invoices.ts` y `orders.ts` siguen locales porque no viven en la API.
 
 - **L3** — Estrategia de imágenes: la API expone `image.url` con rutas relativas (`/media/...`). La web las sirve ella misma para que la URL funcione igual en desarrollo y en producción, sin acoplar el host del API al HTML y sin CORS. Cuando llegue Sanity las URLs serán absolutas del CDN y la misma capa las pasa tal cual.
+
+- **L4** — Verificación con la API levantada (`700670f`, `5da5540`):
+  - `pnpm check` → 41 archivos, 0 errores; `pnpm lint` → limpio; `go test ./...` → todos los paquetes ok.
+  - `pnpm build` → 36 páginas. Conteos contra la API: 10 tarjetas en `/equipos` (10 equipos), `monitores` 4, `componentes` 2, `impresoras` 2, `repuestos` 1, `mouse` 0 y `prueba-auth` 0 (existen como categorías); 3 ofertas y 10 ítems en el carrusel del home.
+  - Precio y specs vienen del API: `dell-g7` pinta su precio 1700 y `asus-vivobook-15` 950.
+  - Imágenes: `dist/media` recibe los 22 archivos y los `<img src="/media/pcs/...">` responden 200 tanto en `astro dev` (`:4322`) como en `astro preview`, con `Content-Type: image/webp`; una ruta inexistente da 404 y `..%2f..%2fpackage.json` también.
+  - Falla esperada: `PUBLIC_API_URL=http://127.0.0.1:9 pnpm build` → `Cannot reach the catalogue API at http://127.0.0.1:9/api/v1/products?category=equipos. Is it running? (pnpm api)` y exit 1.
+
+- **L5** — Hallazgos de integridad que vienen de los datos, no del código (a limpiar cuando toque Sanity): los registros de prueba aparecen en el sitio (`dell-g7`, `dell-g7-new`, `dell-g7-new2` como equipos; `mouse` y `prueba-auth` como categorías con 0 productos) y esos tres productos traen `image.url = "algo"`, así que su `<img>` apunta a una ruta inexistente. Los tres productos en oferta (`asus-tuf-a15`, `asus-v16`, `asus-rog-strix-g16`) siguen sin `offerPrice`.
+
