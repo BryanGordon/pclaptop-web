@@ -26,6 +26,9 @@ importers:
         specifier: ^6.1.18
         version: 6.7.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
+      '@sanity/client':
+        specifier: ^8.18.0
+        version: 8.18.0
       '@sanity/eslint-config-studio':
         specifier: ^7
         version: 7.0.0(eslint@10.14.0(jiti@2.7.0))(typescript@6.0.3)
