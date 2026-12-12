@@ -153,6 +153,11 @@ vite.config.ts.timestamp-*
 # Go binary produced by `pnpm api:build`
 apps/api/bin/
 
+# Local JSON catalogue store (PCL_API_CATALOGUE_SOURCE=json).
+# Sanity is the source of truth; these files are runtime state.
+apps/api/data/*
+!apps/api/data/.gitkeep
+
 # Netlify build state written by `astro build` with the Netlify adapter
 .netlify/
 
