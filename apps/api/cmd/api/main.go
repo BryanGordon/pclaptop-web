@@ -102,6 +102,7 @@ func run() error {
 			Auth:             authenticator,
 			AuthCookieName:   cfg.AuthCookieName,
 			AuthCookieSecure: cfg.AuthCookieSecure,
+			RevalidateSecret: cfg.RevalidateSecret,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -114,6 +115,7 @@ func run() error {
 		log.Info("api listening",
 			"addr", cfg.Addr,
 			"catalogueSource", cfg.CatalogueSource,
+			"revalidation", cfg.RevalidateSecret != "",
 			"corsOrigins", cfg.CORSOrigins,
 		)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

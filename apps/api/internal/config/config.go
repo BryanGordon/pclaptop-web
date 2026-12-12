@@ -26,6 +26,7 @@ const (
 	envSupabaseJWTAud    = "PCL_SUPABASE_JWT_AUD"
 	envAuthCookieName    = "PCL_AUTH_COOKIE_NAME"
 	envAuthCookieSecure  = "PCL_AUTH_COOKIE_SECURE"
+	envRevalidateSecret  = "PCL_REVALIDATE_SECRET"
 )
 
 // Config is the resolved configuration.
@@ -68,6 +69,10 @@ type Config struct {
 	AuthCookieName string
 	// AuthCookieSecure marks that cookie Secure; false is only for local HTTP.
 	AuthCookieSecure bool
+
+	// RevalidateSecret guards POST /internal/cache/flush, the endpoint the
+	// publish webhook calls. Empty disables the route.
+	RevalidateSecret string
 }
 
 // Load reads the environment through getenv, which keeps this testable without
@@ -89,6 +94,7 @@ func Load(getenv func(string) string) Config {
 		SupabaseJWTAudience: valueOrDefault(getenv(envSupabaseJWTAud), "authenticated"),
 		AuthCookieName:      valueOrDefault(getenv(envAuthCookieName), "pcl_session"),
 		AuthCookieSecure:    boolOrDefault(getenv(envAuthCookieSecure), false),
+		RevalidateSecret:    valueOrDefault(getenv(envRevalidateSecret), ""),
 	}
 }
 

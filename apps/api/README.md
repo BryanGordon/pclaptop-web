@@ -84,6 +84,23 @@ survive a test run.
 | `POST` | `/api/v1/auth/login` (body below) | `200`, `{ "data": User }` + `Set-Cookie` |
 | `GET` | `/api/v1/auth/me` | `200`, `{ "data": User }` |
 | `POST` | `/api/v1/auth/logout` | `204`, clears the session cookie |
+| `POST` | `/internal/cache/flush` (secret, below) | `{ "flushed": true }` |
+
+### Operational endpoint
+
+`POST /internal/cache/flush` drops the in-memory catalogue, so the next read asks
+Sanity again. It exists only when `PCL_REVALIDATE_SECRET` is set; without it the
+path answers `404`, so a cache-buster cannot be reached by guessing. The caller
+sends `Authorization: Bearer <PCL_REVALIDATE_SECRET>`; a missing or wrong token
+answers `401`, any other method `405`.
+
+The publish webhook is the only caller, and it flushes **before** purging the
+cached pages: a page regenerated from a stale catalogue would be cached for
+another day with a fresh timestamp, and nothing would look broken.
+
+`{"flushed": false, "reason": ...}` means the active adapter keeps no cache (the
+JSON adapter reads files). That is still a `200`: nothing is wrong, there is just
+nothing to drop.
 
 The catalogue surface is read-only: the storefront only lists, so a write verb on
 either collection answers `405 method_not_allowed` with `Allow: GET`, and the
@@ -303,6 +320,7 @@ pnpm contracts:check   # validates the running API against the zod schemas
 | `PCL_SANITY_API_VERSION` | `2024-10-01` | Content Lake API version |
 | `PCL_SANITY_TOKEN` | empty | optional bearer token for a private dataset |
 | `PCL_SANITY_CACHE_TTL` | `60s` | how long one answer is reused |
+| `PCL_REVALIDATE_SECRET` | empty | bearer secret for `POST /internal/cache/flush`; empty disables the route |
 | `PCL_API_CORS_ORIGINS` | `http://localhost:4321` | comma-separated allowed origins |
 | `PCL_SUPABASE_URL` | empty | Supabase project URL; empty disables auth |
 | `PCL_SUPABASE_ANON_KEY` | empty | Supabase anon key; empty disables auth |

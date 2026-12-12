@@ -43,6 +43,11 @@ type Config struct {
 	// HTTP during local development.
 	AuthCookieSecure bool
 
+	// RevalidateSecret enables POST /internal/cache/flush, the endpoint the
+	// publish webhook calls. Empty leaves the route unregistered: a
+	// cache-buster without a secret must not exist.
+	RevalidateSecret string
+
 	// Now is the clock the "new" filter reads. Nil means time.Now.
 	Now func() time.Time
 }
@@ -55,6 +60,7 @@ type Server struct {
 	auth             Authenticator
 	authCookieName   string
 	authCookieSecure bool
+	revalidateSecret string
 }
 
 // New builds the router and the middleware stack.
@@ -82,6 +88,7 @@ func New(st store.Store, cfg Config) http.Handler {
 		auth:             cfg.Auth,
 		authCookieName:   cookieName,
 		authCookieSecure: cfg.AuthCookieSecure,
+		revalidateSecret: strings.TrimSpace(cfg.RevalidateSecret),
 	}
 
 	mux := http.NewServeMux()
@@ -91,6 +98,11 @@ func New(st store.Store, cfg Config) http.Handler {
 	mux.HandleFunc("/api/v1/auth/login", s.login)
 	mux.HandleFunc("/api/v1/auth/me", s.me)
 	mux.HandleFunc("/api/v1/auth/logout", s.logout)
+	// Only registered when a secret exists: a cache-buster that anyone can call
+	// is a denial-of-service lever, not an operational tool.
+	if s.revalidateSecret != "" {
+		mux.HandleFunc("/internal/cache/flush", s.flushCache)
+	}
 	mux.HandleFunc("/", s.notFound)
 
 	// CORS is outermost: its headers must reach the browser even when a deeper

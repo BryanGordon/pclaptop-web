@@ -142,6 +142,16 @@ func (s *Store) Load(ctx context.Context) error {
 	return s.refresh(ctx)
 }
 
+// FlushCache drops the cached catalogue so the next read asks Sanity again. The
+// publish webhook calls it before purging the page cache: a page regenerated
+// from a stale copy would be cached for another day with a fresh timestamp, and
+// nobody would notice. Reads that arrive during the flush simply refetch.
+func (s *Store) FlushCache() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loaded = false
+}
+
 // ListProducts filters and orders the cached catalogue with the exact rules the
 // port documents, so the HTTP layer cannot tell which adapter answered.
 func (s *Store) ListProducts(ctx context.Context, filter store.ProductFilter) ([]catalog.Product, error) {
