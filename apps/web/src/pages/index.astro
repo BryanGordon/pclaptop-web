@@ -5,6 +5,9 @@ import Offers from '../components/Offers.astro';
 import CategoryTiles from '../components/CategoryTiles.astro';
 import Bento from '../components/Bento.astro';
 import ProductsCarousel from '../components/ProductsCarousel.astro';
+
+/** One day at the CDN; the publish webhook is what makes a change visible. */
+Astro.cache.set({ maxAge: 60 * 60 * 24, tags: ['page:home'] });
 ---
 
 <BaseLayout title="Home">

@@ -3,9 +3,12 @@
  * comes from. Pages and components consume the view models defined here, never
  * the API shapes.
  *
- * The site is static, so the data is read while building; `astro dev` reads it
- * on every request. When the API is not reachable the build fails with the URL
- * it could not read instead of rendering empty pages.
+ * The catalogue pages render on demand, so this runs once per request and there
+ * is deliberately no module-level cache: a warm server process would keep
+ * serving the catalogue from before the last publish, and invalidating that copy
+ * would need a second mechanism talking to the CDN. The page cache (24 h plus
+ * the publish webhook) is the only cache in front of Sanity; the API keeps its
+ * own short-lived buffer.
  */
 
 import { API_URL } from './api-url'
@@ -89,28 +92,6 @@ const read = async <T>(path: string): Promise<T> => {
   return (await response.json()) as T
 }
 
-/**
- * One request per resource per build: otherwise the 36 pages ask for the same
- * three resources dozens of times. Development is deliberately uncached so a
- * record created in the API shows up on the next request. A failure is never
- * cached either, so the dev server asks again instead of replaying the error.
- */
-const cache = new Map<string, Promise<unknown>>()
-
-const once = <T>(key: string, load: () => Promise<T>): Promise<T> => {
-  const memoise = import.meta.env.PROD
-  const hit = memoise ? cache.get(key) : undefined
-  if (hit) return hit as Promise<T>
-
-  const pending = load().catch((error: unknown) => {
-    cache.delete(key)
-    throw error
-  })
-
-  if (memoise) cache.set(key, pending)
-  return pending
-}
-
 const toImage = (image: ApiImage): ProductImage => ({
   src: image.url,
   width: image.width ?? undefined,
@@ -126,11 +107,11 @@ const toProduct = (product: ApiProduct): Product => ({
   imageAlt: product.image.alt,
 })
 
-const fetchProducts = (query = '') =>
-  once(`products${query}`, async () => (await read<Collection<ApiProduct>>(`/api/v1/products${query}`)).data)
+const fetchProducts = async (query = ''): Promise<ApiProduct[]> =>
+  (await read<Collection<ApiProduct>>(`/api/v1/products${query}`)).data
 
-const fetchCategories = () =>
-  once('categories', async () => (await read<Collection<ApiCategory>>('/api/v1/categories')).data)
+const fetchCategories = async (): Promise<ApiCategory[]> =>
+  (await read<Collection<ApiCategory>>('/api/v1/categories')).data
 
 /** Detail page of a catalogue product. Derived so the route cannot drift. */
 export const productHref = (slug: string) => `/equipos/${slug}`

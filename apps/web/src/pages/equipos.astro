@@ -6,6 +6,9 @@ import { fetchEquipos, productHref } from '../lib/catalog'
 
 const products = await fetchEquipos()
 const countText = `${products.length} ${products.length === 1 ? 'equipo' : 'equipos'} disponibles`
+
+/** One day at the CDN; the publish webhook is what makes a change visible. */
+Astro.cache.set({ maxAge: 60 * 60 * 24, tags: ['page:equipos'] })
 ---
 
 <BaseLayout title="Equipos" description="Todos los equipos disponibles en PC Laptop.">

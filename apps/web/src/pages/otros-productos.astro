@@ -9,6 +9,9 @@ const products = await fetchOtherProducts();
 
 const countText = (count: number) => `${count} ${count === 1 ? 'producto' : 'productos'}`;
 const countByCategory = (slug: string) => products.filter((product) => product.category === slug).length;
+
+/** One day at the CDN; the publish webhook is what makes a change visible. */
+Astro.cache.set({ maxAge: 60 * 60 * 24, tags: ['page:otros'] });
 ---
 
 <BaseLayout title="Otros productos" description="Monitores, componentes, impresoras y repuestos.">

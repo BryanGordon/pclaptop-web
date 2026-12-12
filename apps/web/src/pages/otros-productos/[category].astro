@@ -7,41 +7,58 @@ import {
 	fetchOtherCategories,
 	fetchOtherProducts,
 	otherProductHref,
-	type OtherCategory,
 } from '../../lib/catalog';
 
-export async function getStaticPaths() {
-	const categories = await fetchOtherCategories();
+/** One day at the CDN; the publish webhook is what makes a change visible. */
+const CACHE_SECONDS = 60 * 60 * 24;
 
-	return categories.map((category) => ({
-		params: { category: category.slug },
-		props: { category },
-	}));
+const { category: slug } = Astro.params;
+const categories = await fetchOtherCategories();
+const category = categories.find((item) => item.slug === slug);
+const products = category
+	? (await fetchOtherProducts()).filter((product) => product.category === category.slug)
+	: [];
+
+if (!category) {
+	Astro.response.status = 404;
+} else {
+	Astro.cache.set({ maxAge: CACHE_SECONDS, tags: [`page:category:${category.slug}`] });
 }
 
-const { category } = Astro.props as { category: OtherCategory };
-const products = (await fetchOtherProducts()).filter((product) => product.category === category.slug);
 const countText = `${products.length} ${products.length === 1 ? 'producto disponible' : 'productos disponibles'}`;
-const categoryName = category.label.toLowerCase();
+const categoryName = category?.label.toLowerCase() ?? '';
 ---
 
-<BaseLayout
-	title={`${category.label} | Otros productos`}
-	description={`${category.label} disponibles en PC Laptop. ${category.description}`}
->
-	<Catalog
-		eyebrow="Otros productos"
-		title={category.label}
-		description={category.description}
-		countText={countText}
-		filtersLabel={`Filtros de ${categoryName}`}
-		filtersNote="Marca, tipo y rango de precio llegan en la siguiente entrega."
-	>
-		<BackLink slot="above-results" href="/otros-productos">Volver atrás</BackLink>
-		{
-			products.map((product) => (
-				<ProductCard product={product} href={otherProductHref(product)} />
-			))
-		}
-	</Catalog>
-</BaseLayout>
+{
+	category ? (
+		<BaseLayout
+			title={`${category.label} | Otros productos`}
+			description={`${category.label} disponibles en PC Laptop. ${category.description}`}
+		>
+			<Catalog
+				eyebrow="Otros productos"
+				title={category.label}
+				description={category.description}
+				countText={countText}
+				filtersLabel={`Filtros de ${categoryName}`}
+				filtersNote="Marca, tipo y rango de precio llegan en la siguiente entrega."
+			>
+				<BackLink slot="above-results" href="/otros-productos">Volver atrás</BackLink>
+				{
+					products.map((product) => (
+						<ProductCard product={product} href={otherProductHref(product)} />
+					))
+				}
+			</Catalog>
+		</BaseLayout>
+	) : (
+		<BaseLayout title="Categoría no encontrada">
+			<section class="container">
+				<p>Esta categoría ya no está disponible.</p>
+				<p>
+					<a href="/otros-productos">Ver otros productos</a>
+				</p>
+			</section>
+		</BaseLayout>
+	)
+}

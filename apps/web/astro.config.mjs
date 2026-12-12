@@ -1,6 +1,8 @@
 // @ts-check
 import { defineConfig } from 'astro/config'
 import svelte from '@astrojs/svelte'
+import netlify from '@astrojs/netlify'
+import { cacheNetlify } from '@astrojs/netlify/cache'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { cp } from 'node:fs/promises'
 import path from 'node:path'
@@ -71,6 +73,18 @@ const mediaInBuild = {
 
 // https://astro.build/config
 export default defineConfig({
+  // Catalogue pages render on demand and are cached by Netlify's CDN; the rest
+  // of the site opts back into prerendering with `export const prerender`.
+  // A fully static build cannot show a CMS change without rebuilding, which is
+  // exactly what this deployment must avoid.
+  output: 'server',
+  // No edge functions exist here (Astro middleware is bundled into the SSR
+  // function), and the local edge-functions server needs Deno installed. Turn
+  // its dev server off so `pnpm dev` runs without that dependency.
+  adapter: netlify({
+    devFeatures: { edgeFunctions: false, images: true, environmentVariables: false },
+  }),
+  cache: { provider: cacheNetlify() },
   integrations: [svelte(), mediaInBuild],
   vite: {
     plugins: [mediaInDev],
