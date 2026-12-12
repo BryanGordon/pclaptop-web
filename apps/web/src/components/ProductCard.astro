@@ -132,4 +132,22 @@ const linkAttrs = href ? { href } : {};
 	.product-card--row .product-card__body {
 		padding: 20px 24px 20px 20px;
 	}
+
+	/* The row card keeps its 240px image as long as the copy beside it has room;
+	   below that the image would leave a 50px column for the model and the
+	   price, so it stacks like a grid card. */
+	@media (max-width: 560px) {
+		.product-card--row {
+			flex-direction: column;
+		}
+
+		.product-card--row .product-card__media {
+			flex: none;
+			padding: 20px 20px 0;
+		}
+
+		.product-card--row .product-card__body {
+			padding: 20px;
+		}
+	}
 </style>

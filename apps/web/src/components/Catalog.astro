@@ -80,4 +80,23 @@ const { eyebrow, title, description, countText, filtersLabel, filtersNote } = As
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: var(--gap);
 	}
+
+	/* The 260px panel is a sidebar only while there is room for a sidebar. On a
+	   narrow screen it moves above the results, which keep two columns before
+	   folding to one. */
+	@media (max-width: 900px) {
+		.catalog {
+			grid-template-columns: 1fr;
+		}
+
+		.catalog__grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@media (max-width: 560px) {
+		.catalog__grid {
+			grid-template-columns: 1fr;
+		}
+	}
 </style>

@@ -132,4 +132,37 @@ import heroImage from '@media/banners/hero_pc.webp';
 		gap: 14px;
 		margin-top: 4px;
 	}
+
+	/* The copy was one of two columns with nothing beside it, so it took ~51% of
+	   the viewport at every width and read as a narrow strip on a phone. The
+	   photo is a full-bleed background, so a single column costs nothing. */
+	@media (max-width: 900px) {
+		.hero {
+			min-height: 520px;
+			padding-block: 72px 56px;
+		}
+
+		/* The copy now runs the whole width, so the left-to-right scrim no longer
+		   covers it: the tail of the heading landed on the brightest part of the
+		   photo. Dim top-to-bottom instead. */
+		.hero__scrim {
+			background: linear-gradient(
+				180deg,
+				rgb(1 13 38 / 88%) 0%,
+				rgb(1 13 38 / 68%) 42%,
+				rgb(1 13 38 / 86%) 100%
+			);
+		}
+
+		.hero__inner {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	@media (max-width: 560px) {
+		.hero {
+			min-height: 440px;
+			padding-block: 56px 44px;
+		}
+	}
 </style>

@@ -146,4 +146,22 @@ Astro.cache.set({ maxAge: 60 * 60 * 24, tags: ['page:otros'] });
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--gap);
 	}
+
+	@media (max-width: 900px) {
+		.categories {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@media (max-width: 700px) {
+		.others {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	@media (max-width: 560px) {
+		.categories {
+			grid-template-columns: 1fr;
+		}
+	}
 </style>

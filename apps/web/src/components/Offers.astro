@@ -200,4 +200,16 @@ if (grid && cards.length > 0 && !reduceMotion) {
 	.offer:hover .offer__cta {
 		color: var(--color-card-title);
 	}
+
+	@media (max-width: 900px) {
+		.offers__grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@media (max-width: 560px) {
+		.offers__grid {
+			grid-template-columns: 1fr;
+		}
+	}
 </style>

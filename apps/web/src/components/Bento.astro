@@ -124,4 +124,10 @@ if (grid && items.length > 0 && !reduceMotion) {
 	.bento__item--wide .bento__brand {
 		font-size: var(--text-xl);
 	}
+
+	@media (max-width: 700px) {
+		.bento__grid {
+			grid-template-columns: 1fr;
+		}
+	}
 </style>

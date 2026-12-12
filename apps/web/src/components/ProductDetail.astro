@@ -247,4 +247,22 @@ if (button) {
 		border: 2px solid var(--color-border);
 		border-radius: var(--radius-card);
 	}
+
+	/* Image over copy: two 50% columns left the model name in ~140px of space. */
+	@media (max-width: 900px) {
+		.detail {
+			grid-template-columns: 1fr;
+			align-items: start;
+		}
+	}
+
+	@media (max-width: 560px) {
+		.detail__specs {
+			grid-template-columns: 1fr;
+		}
+
+		.detail__price {
+			font-size: 30px;
+		}
+	}
 </style>

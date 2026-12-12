@@ -220,4 +220,30 @@ const year = new Date().getFullYear();
 		color: var(--color-card-muted);
 		font-size: var(--text-sm);
 	}
+
+	/* Four columns of links are what set the whole site's minimum width: their
+	   min-content widths added up to 581px, so every page scrolled sideways on a
+	   phone. Two columns, brand on its own row, then a single stack. */
+	@media (max-width: 900px) {
+		.footer__inner {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+
+		.footer__brand {
+			grid-column: 1 / -1;
+		}
+	}
+
+	@media (max-width: 560px) {
+		.footer__inner {
+			grid-template-columns: 1fr;
+			gap: var(--gap);
+		}
+
+		.footer__bottom {
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 8px;
+		}
+	}
 </style>
