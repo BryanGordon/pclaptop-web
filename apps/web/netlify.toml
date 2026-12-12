@@ -5,14 +5,17 @@
 # publishes in the CMS: the Sanity webhook calls /api/revalidate, which flushes
 # the API cache and purges the affected pages by tag.
 #
-# This file lives in apps/web because Netlify reads it from the base directory.
-# Set **Base directory** to `apps/web` in the site settings; the base cannot live
-# in this file, because Netlify has to know it before reading this file. Netlify
-# detects pnpm-workspace.yaml at the repository root and installs from there.
+# This file lives in apps/web because Netlify reads it from the monorepo package
+# directory. The site's base directory is the repository ROOT, and Netlify
+# resolves `publish` against that base — hence the explicit apps/web/ prefix.
+# The build command runs at the root and filters the web package; Netlify
+# detects pnpm-workspace.yaml there and installs once for all workspaces.
+# Do not change the base directory to apps/web: `publish` would then resolve to
+# apps/web/apps/web/dist.
 
 [build]
   command = "pnpm build"
-  publish = "dist"
+  publish = "apps/web/dist"
 
 [build.environment]
   NODE_VERSION = "22"
