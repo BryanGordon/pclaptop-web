@@ -25,6 +25,12 @@ export interface Product {
   model: string
   /** Amount in major units of `currency` (1450 means 1450 USD). */
   price: number
+  /**
+   * Price the product is sold at right now. Only set when the editorial offer
+   * is on and it is actually below `price`, so the display layer can show the
+   * crossed-out `price` next to it without repeating the rule.
+   */
+  offerPrice?: number
   specs: string[]
   image: ProductImage
   imageAlt: string
@@ -62,6 +68,8 @@ interface ApiProduct {
   price: ApiPrice
   specs: string[]
   image: ApiImage
+  onOffer?: boolean
+  offerPrice?: ApiPrice | null
 }
 
 interface ApiCategory {
@@ -98,14 +106,23 @@ const toImage = (image: ApiImage): ProductImage => ({
   height: image.height ?? undefined,
 })
 
-const toProduct = (product: ApiProduct): Product => ({
-  slug: product.slug,
-  model: product.model,
-  price: product.price.amount,
-  specs: product.specs,
-  image: toImage(product.image),
-  imageAlt: product.image.alt,
-})
+const toProduct = (product: ApiProduct): Product => {
+  // An offer is shown only when the flag is on and the amount really is lower:
+  // a stale price left behind after switching the offer off would otherwise
+  // keep discounting a product the CMS no longer marks as on sale.
+  const offerPrice = product.offerPrice?.amount
+  const hasOffer = product.onOffer === true && offerPrice !== undefined && offerPrice < product.price.amount
+
+  return {
+    slug: product.slug,
+    model: product.model,
+    price: product.price.amount,
+    ...(hasOffer ? { offerPrice } : {}),
+    specs: product.specs,
+    image: toImage(product.image),
+    imageAlt: product.image.alt,
+  }
+}
 
 const fetchProducts = async (query = ''): Promise<ApiProduct[]> =>
   (await read<Collection<ApiProduct>>(`/api/v1/products${query}`)).data

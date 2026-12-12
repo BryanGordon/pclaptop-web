@@ -1,11 +1,12 @@
 ---
 import type { ProductImage } from '../lib/catalog'
-import { formatPrice } from '../utils/format'
+import Price from './Price.astro'
 
 export interface Props {
 	href: string
 	model: string
 	price: number
+	offerPrice?: number
 	specs: string[]
 	image: ProductImage
 	imageAlt: string
@@ -13,7 +14,7 @@ export interface Props {
 	trail: { label: string; href?: string }[]
 }
 
-const { href, model, price, specs, image, imageAlt, trail } = Astro.props;
+const { href, model, price, offerPrice, specs, image, imageAlt, trail } = Astro.props;
 const currentIndex = trail.length - 1;
 ---
 
@@ -43,7 +44,9 @@ const currentIndex = trail.length - 1;
 
 		<div class="detail__body">
 			<h1 class="detail__model">{model}</h1>
-			<p class="detail__price">{formatPrice(price)}</p>
+			<p class="detail__price">
+				<Price price={price} offerPrice={offerPrice} />
+			</p>
 
 			<ul class="detail__specs">
 				{specs.map((spec) => <li>{spec}</li>)}
@@ -57,6 +60,7 @@ const currentIndex = trail.length - 1;
 					data-cart-href={href}
 					data-cart-model={model}
 					data-cart-price={price}
+					data-cart-offer-price={offerPrice}
 					data-cart-image={image.src}
 					data-cart-image-alt={imageAlt}
 				>
@@ -82,13 +86,20 @@ if (button) {
   const feedback = document.querySelector<HTMLElement>('[data-cart-feedback]')
 
   button.addEventListener('click', () => {
-    const { cartHref, cartModel, cartPrice, cartImage, cartImageAlt } = button.dataset
+    const { cartHref, cartModel, cartPrice, cartOfferPrice, cartImage, cartImageAlt } =
+      button.dataset
     if (!cartHref || !cartModel || !cartPrice || !cartImage) return
+
+    // The base price is stored too, so the cart can show what the product used
+    // to cost next to the amount actually charged.
+    const offerPrice =
+      cartOfferPrice === undefined || cartOfferPrice === '' ? undefined : Number(cartOfferPrice)
 
     addToCart({
       href: cartHref,
       model: cartModel,
       price: Number(cartPrice),
+      ...(offerPrice !== undefined ? { offerPrice } : {}),
       image: cartImage,
       imageAlt: cartImageAlt ?? cartModel,
     })

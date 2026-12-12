@@ -1,0 +1,52 @@
+---
+import { formatPrice } from '../utils/format'
+
+export interface Props {
+  /** Regular price, always shown; it is struck through while the offer lasts. */
+  price: number
+  /**
+   * Present only when `catalog.ts` already decided the offer applies, so this
+   * component never re-derives the rule and the two cannot disagree.
+   */
+  offerPrice?: number
+}
+
+const { price, offerPrice } = Astro.props
+const hasOffer = offerPrice !== undefined
+---
+
+<span class="price">
+	{
+		hasOffer && (
+			<>
+				<span class="visually-hidden">Precio anterior:</span>
+				<s class="price__original">{formatPrice(price)}</s>
+			</>
+		)
+	}
+	<span class="price__current">{formatPrice(hasOffer ? offerPrice : price)}</span>
+</span>
+
+<style>
+	/* The sizes and colors come from the container each surface already styles
+	   (card, detail, offer grid); this only lays out the two amounts. */
+	.price {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 8px;
+	}
+
+	.price__original {
+		color: inherit;
+		font-size: 0.66em;
+		font-weight: 500;
+		letter-spacing: normal;
+		line-height: inherit;
+		opacity: 0.55;
+	}
+
+	.price__current {
+		color: inherit;
+	}
+</style>

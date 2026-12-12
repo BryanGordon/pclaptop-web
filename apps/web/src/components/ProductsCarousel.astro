@@ -1,6 +1,6 @@
 ---
 import { fetchEquipos, productHref } from '../lib/catalog'
-import { formatPrice } from '../utils/format'
+import Price from './Price.astro'
 
 const products = await fetchEquipos()
 ---
@@ -40,7 +40,9 @@ const products = await fetchEquipos()
 
 								<div class="product__body">
 									<h3 class="product__model">{product.model}</h3>
-									<p class="product__price">{formatPrice(product.price)}</p>
+									<p class="product__price">
+										<Price price={product.price} offerPrice={product.offerPrice} />
+									</p>
 								</div>
 							</a>
 						</li>

@@ -1,6 +1,6 @@
 ---
 import { fetchOffers, productHref } from '../lib/catalog'
-import { formatPrice } from '../utils/format'
+import Price from './Price.astro'
 
 const offers = await fetchOffers()
 ---
@@ -45,7 +45,7 @@ const offers = await fetchOffers()
 										<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 											<use href="/icons.svg#icon-offers"></use>
 										</svg>
-										{formatPrice(offer.price)}
+										<Price price={offer.price} offerPrice={offer.offerPrice} />
 									</p>
 									<span class="offer__cta">Ver producto</span>
 								</div>

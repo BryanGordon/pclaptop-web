@@ -1,11 +1,18 @@
 export interface CartItem {
   href: string
   model: string
+  /** Regular price when the product was added; never the amount charged while an offer applies. */
   price: number
+  /** Offer price the product had when it was added, if any. */
+  offerPrice?: number
   image: string
   imageAlt: string
   quantity: number
 }
+
+/** Amount charged per unit: the offer the product was added with, when any. */
+export const unitPrice = (item: Pick<CartItem, 'price' | 'offerPrice'>): number =>
+  item.offerPrice ?? item.price
 
 export const CART_STORAGE_KEY = 'pclaptop-cart-v1'
 export const CART_UPDATED_EVENT = 'pclaptop:cart-updated'
@@ -33,10 +40,19 @@ const normalizeItem = (value: unknown): CartItem | null => {
     return null
   }
 
+  // An offer is kept only while it beats the base price. Storage is editable by
+  // hand, and an entry that would charge more than the listed price must lose
+  // the offer instead of making the total wrong.
+  const offerPrice =
+    isFiniteNumber(item.offerPrice) && item.offerPrice >= 0 && item.offerPrice < item.price
+      ? item.offerPrice
+      : undefined
+
   return {
     href: item.href,
     model: item.model,
     price: item.price,
+    ...(offerPrice !== undefined ? { offerPrice } : {}),
     image: item.image,
     imageAlt: item.imageAlt,
     quantity: Math.max(1, Math.floor(item.quantity)),
@@ -94,6 +110,12 @@ export const addToCart = (product: Omit<CartItem, 'quantity'>, quantity = 1): Ca
 
   if (existing) {
     existing.quantity += amount
+    // The product page the user just clicked is the freshest source: adopting
+    // its amounts keeps an item added before the offer from charging the full
+    // price after being added again with the offer on.
+    existing.price = product.price
+    if (product.offerPrice !== undefined) existing.offerPrice = product.offerPrice
+    else delete existing.offerPrice
   } else {
     items.push({ ...product, quantity: amount })
   }

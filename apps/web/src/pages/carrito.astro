@@ -85,6 +85,7 @@ import {
   readCart,
   removeCartItem,
   setCartItemQuantity,
+  unitPrice,
   type CartItem,
 } from '../lib/cart'
 import { formatPrice } from '../utils/format'
@@ -176,7 +177,10 @@ if (page) {
     let units = 0
 
     items.forEach((item) => {
-      const lineTotal = item.price * item.quantity
+      // The offer is what gets charged; the base price is only there to show
+      // what the product cost before it.
+      const price = unitPrice(item)
+      const lineTotal = price * item.quantity
       total += lineTotal
       units += item.quantity
 
@@ -195,12 +199,16 @@ if (page) {
       const body = createElement('div', 'cart__item-body')
       const name = createElement('a', 'cart__item-name', item.model)
       name.href = item.href
-      const price = createElement(
-        'span',
-        'cart__item-price',
-        `${formatPrice(item.price)} c/u`
-      )
-      body.append(name, price)
+      const priceEl = createElement('span', 'cart__item-price')
+      if (item.offerPrice !== undefined) {
+        priceEl.append(
+          createElement('span', 'visually-hidden', 'Precio anterior:'),
+          createElement('s', 'cart__item-price-original', formatPrice(item.price)),
+          document.createTextNode(' ')
+        )
+      }
+      priceEl.append(document.createTextNode(`${formatPrice(price)} c/u`))
+      body.append(name, priceEl)
 
       const controls = createElement('div', 'cart__item-controls')
       const quantity = createElement('div', 'cart__qty')
@@ -237,8 +245,8 @@ if (page) {
       const summaryPrices = createElement('span', 'cart__summary-prices')
       const unitLabel =
         item.quantity > 1
-          ? `${formatPrice(item.price)} c/u · x${item.quantity}`
-          : `${formatPrice(item.price)} c/u`
+          ? `${formatPrice(price)} c/u · x${item.quantity}`
+          : `${formatPrice(price)} c/u`
       const summaryUnit = createElement('span', 'cart__summary-unit', unitLabel)
       const summaryLine = createElement(
         'span',
@@ -432,9 +440,23 @@ if (page) {
 	}
 
 	.cart__item-price {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 8px;
 		color: var(--color-text-muted);
 		font-size: var(--text-sm);
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* The price before the offer, carried over from the product page: smaller
+	   and struck, so the charged amount stays the one that reads first. */
+	.cart__item-price-original {
+		color: inherit;
+		font-size: 0.9em;
+		opacity: 0.55;
+		text-decoration: line-through;
+		text-decoration-thickness: 1px;
 	}
 
 	.cart__item-controls {

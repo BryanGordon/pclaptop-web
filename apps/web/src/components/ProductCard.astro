@@ -1,11 +1,12 @@
 ---
 import type { ProductImage } from '../lib/catalog'
-import { formatPrice } from '../utils/format'
+import Price from './Price.astro'
 
 export interface Props {
 	product: {
 		model: string
 		price: number
+		offerPrice?: number
 		specs: string[]
 		image: ProductImage
 		imageAlt: string
@@ -39,7 +40,9 @@ const linkAttrs = href ? { href } : {};
 
 	<div class="product-card__body">
 		<Heading class="product-card__model">{product.model}</Heading>
-		<p class="product-card__price">{formatPrice(product.price)}</p>
+		<p class="product-card__price">
+			<Price price={product.price} offerPrice={product.offerPrice} />
+		</p>
 		<ul class="product-card__specs">
 			{
 				product.specs.map((spec) => (
