@@ -6,6 +6,9 @@ import { NAV_ITEMS, SITE_NAME } from '../consts';
 const currentPath = Astro.url.pathname;
 const isActive = (href: string) =>
 	href === '/' ? currentPath === '/' : currentPath.startsWith(href);
+
+/** Keep the field in sync when the visitor is already on the results page. */
+const searchQuery = currentPath === '/buscar' ? (Astro.url.searchParams.get('q') ?? '') : '';
 ---
 
 <header class="navbar" data-navbar>
@@ -43,6 +46,32 @@ const isActive = (href: string) =>
 				}
 			</ul>
 		</nav>
+
+		<!-- One search box for the whole site. It sits between the links and the
+		     icons while there is room for it; on narrower screens the wrapper
+		     gives it a row of its own instead of shrinking into something nobody
+		     can type in. -->
+		<div class="navbar__search-row">
+			<form class="navbar__search" role="search" action="/buscar" method="get">
+				<label class="visually-hidden" for="catalog-search">Buscar en el catálogo</label>
+				<input
+					id="catalog-search"
+					class="navbar__search-input"
+					type="search"
+					name="q"
+					value={searchQuery}
+					placeholder="Buscar equipos y productos"
+					autocomplete="off"
+					enterkeyhint="search"
+				/>
+				<button class="navbar__search-submit" type="submit">
+					<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+						<use href="/icons.svg#icon-search"></use>
+					</svg>
+					<span class="visually-hidden">Buscar</span>
+				</button>
+			</form>
+		</div>
 
 		<!-- The account guard redirects to /login when there is no session. -->
 		<div class="navbar__actions">
@@ -180,8 +209,12 @@ if (cartLink) {
 		letter-spacing: -0.01em;
 	}
 
+	/* `flex-basis: auto` with shrink off: the links keep their real width and
+	   the search field is what gives up the slack, so the two never trade
+	   pixels. Once the links stop fitting at all, the threshold below turns the
+	   nav into a scrolling strip. */
 	.navbar__nav {
-		flex: 1;
+		flex: 1 0 auto;
 		display: flex;
 		justify-content: center;
 		min-width: 0;
@@ -203,6 +236,7 @@ if (cartLink) {
 		font-size: var(--text-sm);
 		font-weight: 600;
 		letter-spacing: 0.01em;
+		white-space: nowrap;
 		transition:
 			background-color var(--transition-base),
 			color var(--transition-base);
@@ -245,6 +279,94 @@ if (cartLink) {
 		align-items: center;
 		gap: 8px;
 		flex-shrink: 0;
+	}
+
+	/* `display: contents` above the breakpoint: the wrapper disappears and the
+	   form is a plain flex item between the links and the icons. Below it, the
+	   wrapper claims a full line — 100% of the row, unclamped — so the field
+	   wraps before the links are squeezed, and the form stays readable inside. */
+	.navbar__search-row {
+		display: contents;
+	}
+
+	/* Between the links and the icons while there is slack for it. Shrinking
+	   below ~200px would leave an input nobody can read, so the media query
+	   further down moves it to a row of its own instead. */
+	.navbar__search {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		flex: 0 1 290px;
+		min-width: 0;
+		padding: 3px 3px 3px 14px;
+		background-color: rgb(1 13 38 / 10%);
+		border: 1px solid transparent;
+		border-radius: var(--radius-pill);
+		transition:
+			border-color var(--transition-base),
+			background-color var(--transition-base);
+	}
+
+	.navbar__search:focus-within {
+		background-color: rgb(1 13 38 / 14%);
+		border-color: var(--color-card-text);
+	}
+
+	.navbar__search-input {
+		flex: 1;
+		min-width: 0;
+		padding: 0;
+		background: none;
+		border: 0;
+		color: var(--color-card-title);
+		font-family: var(--font-display);
+		font-size: var(--text-sm);
+	}
+
+	.navbar__search-input::placeholder {
+		color: var(--color-card-text);
+		opacity: 0.55;
+	}
+
+	/* The pill's border is the indicator; a second ring around the text would
+	   draw two focus states for one field. */
+	.navbar__search-input:focus {
+		outline: none;
+	}
+
+	/* WebKit paints its own clear button, which does not match the pill. */
+	.navbar__search-input::-webkit-search-cancel-button {
+		-webkit-appearance: none;
+	}
+
+	.navbar__search-submit {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		background-color: transparent;
+		border: 0;
+		border-radius: var(--radius-pill);
+		color: var(--color-card-text);
+		cursor: pointer;
+		transition: background-color var(--transition-base);
+	}
+
+	.navbar__search-submit:hover {
+		background-color: rgb(1 13 38 / 12%);
+	}
+
+	.navbar__search-submit:focus-visible {
+		outline: 2px solid var(--color-heading);
+		outline-offset: 2px;
+	}
+
+	.navbar__search-submit svg {
+		width: 18px;
+		height: 18px;
 	}
 
 	.navbar__action {
@@ -300,24 +422,57 @@ if (cartLink) {
 		display: none;
 	}
 
-	/* The actions must stay reachable on narrow screens; the links become a
-	   horizontal strip instead of pushing the cart off the viewport. */
-	@media (max-width: 760px) {
+	/* No slack for the field inline: it takes a row of its own. Wrapping keeps a
+	   real input at every size instead of hiding the search behind a third
+	   icon, which would send the visitor to a page with nowhere to type.
+	   The threshold is the point where an inline field would drop under ~240px:
+	   brand + links + icons + a readable input. */
+	@media (max-width: 1239px) {
 		.navbar__inner {
-			gap: 12px;
+			flex-wrap: wrap;
+			row-gap: 10px;
 		}
 
-		.navbar__brand-name {
-			display: none;
+		.navbar__search-row {
+			display: flex;
+			flex: 1 1 100%;
+			order: 3;
 		}
 
+		.navbar__search {
+			flex: 1 1 auto;
+			max-width: 560px;
+		}
+
+		/* iOS zooms the whole page when a focused input is under 16px. */
+		.navbar__search-input {
+			font-size: 1rem;
+		}
+	}
+
+	/* The actions must stay reachable: once the links no longer fit they become
+	   a horizontal strip that scrolls inside its own box, instead of painting
+	   over the brand and the icons. A zero basis here is what lets them give up
+	   the row instead of pushing the icons onto a second line. */
+	@media (max-width: 966px) {
 		.navbar__nav {
+			flex: 1 1 0%;
 			justify-content: flex-start;
 			overflow-x: auto;
 			scrollbar-width: none;
 		}
 
 		.navbar__nav::-webkit-scrollbar {
+			display: none;
+		}
+	}
+
+	@media (max-width: 760px) {
+		.navbar__inner {
+			gap: 12px;
+		}
+
+		.navbar__brand-name {
 			display: none;
 		}
 	}

@@ -36,10 +36,13 @@ export interface Product {
   imageAlt: string
 }
 
-export interface OtherProduct extends Product {
+export interface CatalogProduct extends Product {
   /** Slug of the category the product belongs to, e.g. monitores. */
   category: string
 }
+
+/** A product outside `equipos`, ready for the other-products pages. */
+export type OtherProduct = CatalogProduct
 
 export interface OtherCategory {
   slug: string
@@ -146,6 +149,40 @@ export const fetchOtherProducts = async (): Promise<OtherProduct[]> =>
   (await fetchProducts())
     .filter((product) => product.category !== 'equipos')
     .map((product) => ({ ...toProduct(product), category: product.category }))
+
+/**
+ * Accent- and case-insensitive form used only for matching. `ñ` becomes `n`
+ * because nobody types the tilde in a search box, and "portatil" has to find
+ * "Portátil" in the specs.
+ */
+const normalizeText = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+
+/**
+ * Free-text search over the whole catalogue: model, specs and category name.
+ * Every word must appear, in any order, so "asus rog" and "rog asus" agree.
+ * The match runs here because the API filters by declared facets, and a
+ * substring search over a catalogue this size does not belong in the contract.
+ */
+export const searchProducts = async (query: string): Promise<CatalogProduct[]> => {
+  const tokens = normalizeText(query).split(/\s+/).filter(Boolean)
+  if (tokens.length === 0) return []
+
+  const [products, categories] = await Promise.all([fetchProducts(), fetchCategories()])
+  const categoryLabels = new Map(categories.map((category) => [category.slug, category.label]))
+
+  return products
+    .filter((product) => {
+      const haystack = normalizeText(
+        [product.model, ...product.specs, categoryLabels.get(product.category) ?? ''].join(' ')
+      )
+      return tokens.every((token) => haystack.includes(token))
+    })
+    .map((product) => ({ ...toProduct(product), category: product.category }))
+}
 
 /**
  * Categories that get their own /otros-productos landing page: everything the

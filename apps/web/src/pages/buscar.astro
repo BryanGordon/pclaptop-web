@@ -1,0 +1,112 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro'
+import PageHeader from '../components/PageHeader.astro'
+import ProductCard from '../components/ProductCard.astro'
+import { otherProductHref, productHref, searchProducts } from '../lib/catalog'
+
+const rawQuery = Astro.url.searchParams.get('q') ?? ''
+const query = rawQuery.trim()
+const results = await searchProducts(query)
+
+/** A pasted wall of text must not turn the heading into a paragraph. */
+const displayQuery = query.length > 60 ? `${query.slice(0, 60)}…` : query
+
+// No Astro.cache.set here: the answer depends on the query string, so there is
+// one cacheable response per search term. The middleware still makes the
+// browser revalidate, and the search runs against the live catalogue.
+const hrefFor = (product: { slug: string; category: string }) =>
+  product.category === 'equipos' ? productHref(product.slug) : otherProductHref(product)
+---
+
+<BaseLayout
+	title={query ? `Resultados: ${displayQuery}` : 'Buscar'}
+	description="Busca equipos y productos en el catálogo de PC Laptop."
+>
+	<PageHeader
+		eyebrow="Catálogo"
+		title="Buscar"
+		description="Encuentra un equipo por marca, modelo o característica."
+	/>
+
+	<div class="container search">
+		{
+			query === '' ? (
+				<p class="search__hint">
+					Escribe en el buscador de arriba para encontrar un equipo o producto.
+				</p>
+			) : results.length === 0 ? (
+				<div class="search__empty placeholder-panel">
+					<strong>No encontramos productos para «{displayQuery}».</strong>
+					<p>Prueba con otra marca, modelo o característica.</p>
+					<a class="btn btn--primary btn--night" href="/equipos">
+						Ver el catálogo
+					</a>
+				</div>
+			) : (
+				<>
+					<p class="search__count">
+						{results.length} {results.length === 1 ? 'resultado' : 'resultados'} para «
+						{displayQuery}»
+					</p>
+					<ul class="search__grid">
+						{results.map((product) => (
+							<li>
+								<ProductCard product={product} href={hrefFor(product)} />
+							</li>
+						))}
+					</ul>
+				</>
+			)
+		}
+	</div>
+</BaseLayout>
+
+<style>
+	.search {
+		display: grid;
+		gap: var(--gap);
+		/* Same closing space as the catalogue pages: the footer is not a
+		   section, so the last row would otherwise sit too close to it. */
+		padding-bottom: calc(var(--section-space) * 2);
+	}
+
+	.search__hint {
+		color: var(--color-text-muted);
+	}
+
+	.search__count {
+		color: var(--color-text-muted);
+		font-size: var(--text-sm);
+	}
+
+	.search__grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--gap);
+	}
+
+	.search__grid > li {
+		display: flex;
+	}
+
+	.search__empty {
+		justify-items: start;
+		font-size: var(--text-sm);
+	}
+
+	.search__empty .btn {
+		margin-top: 8px;
+	}
+
+	@media (max-width: 1000px) {
+		.search__grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@media (max-width: 620px) {
+		.search__grid {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>
