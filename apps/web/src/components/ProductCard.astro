@@ -1,5 +1,6 @@
 ---
 import type { ProductImage } from '../lib/catalog'
+import type { ProductTags } from '../data/filters'
 import Price from './Price.astro'
 
 export interface Props {
@@ -7,6 +8,10 @@ export interface Props {
 		model: string
 		price: number
 		offerPrice?: number
+		/** API facet codes; the catalog filter script reads them as data-* attributes. */
+		tags?: ProductTags
+		/** True only when the offer is actually shown, matching the Price component. */
+		onOffer?: boolean
 		specs: string[]
 		image: ProductImage
 		imageAlt: string
@@ -25,7 +30,17 @@ const Tag = href ? 'a' : 'article';
 const linkAttrs = href ? { href } : {};
 ---
 
-<Tag class:list={['card', 'product-card', `product-card--${layout}`]} {...linkAttrs}>
+<Tag
+	class:list={['card', 'product-card', `product-card--${layout}`]}
+	{...linkAttrs}
+	data-price={product.price}
+	data-brand={product.tags?.brand}
+	data-cpu={product.tags?.cpu}
+	data-gpu-series={product.tags?.gpuSeries}
+	data-ram={product.tags?.ram}
+	data-storage={product.tags?.storage?.join(' ')}
+	data-offer={product.onOffer ? 'true' : undefined}
+>
 	<div class="product-card__media">
 		<img
 			class="product-card__image"

@@ -12,6 +12,7 @@
  */
 
 import { API_URL } from './api-url'
+import type { ProductTags } from '../data/filters'
 
 export interface ProductImage {
   src: string
@@ -31,6 +32,14 @@ export interface Product {
    * crossed-out `price` next to it without repeating the rule.
    */
   offerPrice?: number
+  /**
+   * Facet codes the catalog filters by, straight from the API. They are not
+   * rendered: ProductCard turns them into data-* attributes for the filter
+   * script.
+   */
+  tags?: ProductTags
+  /** True only when the offer is actually shown, so the offer filter matches the price. */
+  onOffer?: boolean
   specs: string[]
   image: ProductImage
   imageAlt: string
@@ -64,6 +73,14 @@ interface ApiPrice {
   currency: string
 }
 
+interface ApiTags {
+  brand?: string
+  cpu?: string
+  gpuSeries?: string
+  ram?: string
+  storage?: string[]
+}
+
 interface ApiProduct {
   slug: string
   model: string
@@ -71,6 +88,7 @@ interface ApiProduct {
   price: ApiPrice
   specs: string[]
   image: ApiImage
+  tags?: ApiTags
   onOffer?: boolean
   offerPrice?: ApiPrice | null
 }
@@ -120,7 +138,8 @@ const toProduct = (product: ApiProduct): Product => {
     slug: product.slug,
     model: product.model,
     price: product.price.amount,
-    ...(hasOffer ? { offerPrice } : {}),
+    ...(hasOffer ? { offerPrice, onOffer: true } : {}),
+    ...(product.tags ? { tags: product.tags } : {}),
     specs: product.specs,
     image: toImage(product.image),
     imageAlt: product.image.alt,

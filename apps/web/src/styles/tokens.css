@@ -30,6 +30,7 @@
 	/* Derived surfaces — built from the brand navy to add depth */
 	--color-surface: #06183a;
 	--color-surface-raised: #0a2148;
+	--color-surface-hover: #133266;
 	--color-border: rgb(242 242 242 / 12%);
 	--color-text-muted: rgb(242 242 242 / 70%);
 	--color-card-muted: rgb(10 32 51 / 72%);

@@ -5,7 +5,6 @@ import ProductCard from '../components/ProductCard.astro';
 import { fetchEquipos, productHref } from '../lib/catalog'
 
 const products = await fetchEquipos()
-const countText = `${products.length} ${products.length === 1 ? 'equipo' : 'equipos'} disponibles`
 
 /** One day at the CDN; the publish webhook is what makes a change visible. */
 Astro.cache.set({ maxAge: 60 * 60 * 24, tags: ['page:equipos'] })
@@ -16,9 +15,10 @@ Astro.cache.set({ maxAge: 60 * 60 * 24, tags: ['page:equipos'] })
 		eyebrow="Catálogo"
 		title="Equipos"
 		description="Todos los equipos disponibles, con su ficha técnica completa."
-		countText={countText}
+		products={products}
+		countSingular="equipo"
+		countPlural="equipos"
 		filtersLabel="Filtros de productos"
-		filtersNote="Marca, procesador, memoria y rango de precio llegan en la siguiente entrega."
 	>
 		{
 			products.map((product) => (

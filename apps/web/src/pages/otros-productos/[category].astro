@@ -25,7 +25,8 @@ if (!category) {
 	Astro.cache.set({ maxAge: CACHE_SECONDS, tags: [`page:category:${category.slug}`] });
 }
 
-const countText = `${products.length} ${products.length === 1 ? 'producto disponible' : 'productos disponibles'}`;
+const countSingular = 'producto';
+const countPlural = 'productos';
 const categoryName = category?.label.toLowerCase() ?? '';
 ---
 
@@ -39,9 +40,10 @@ const categoryName = category?.label.toLowerCase() ?? '';
 				eyebrow="Otros productos"
 				title={category.label}
 				description={category.description}
-				countText={countText}
+				products={products}
+				countSingular={countSingular}
+				countPlural={countPlural}
 				filtersLabel={`Filtros de ${categoryName}`}
-				filtersNote="Marca, tipo y rango de precio llegan en la siguiente entrega."
 			>
 				<BackLink slot="above-results" href="/otros-productos">Volver atrás</BackLink>
 				{
