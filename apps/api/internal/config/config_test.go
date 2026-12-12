@@ -75,6 +75,33 @@ func TestLoadTreatsAnInvalidCookieSecureAsFalse(t *testing.T) {
 	}
 }
 
+func TestLoadUsesPortWhenNoListenAddressIsSet(t *testing.T) {
+	cfg := Load(envFrom(map[string]string{"PORT": "10000"}))
+	if cfg.Addr != ":10000" {
+		t.Fatalf("unexpected addr %q", cfg.Addr)
+	}
+}
+
+func TestLoadPrefersTheListenAddressOverPort(t *testing.T) {
+	cfg := Load(envFrom(map[string]string{
+		"PCL_API_ADDR": "127.0.0.1:9000",
+		"PORT":         "10000",
+	}))
+	if cfg.Addr != "127.0.0.1:9000" {
+		t.Fatalf("unexpected addr %q", cfg.Addr)
+	}
+}
+
+func TestLoadFallsBackToPortWhenTheListenAddressIsBlank(t *testing.T) {
+	cfg := Load(envFrom(map[string]string{
+		"PCL_API_ADDR": "   ",
+		"PORT":         "10000",
+	}))
+	if cfg.Addr != ":10000" {
+		t.Fatalf("unexpected addr %q", cfg.Addr)
+	}
+}
+
 func TestLoadIgnoresBlankValues(t *testing.T) {
 	cfg := Load(envFrom(map[string]string{
 		"PCL_API_ADDR":     "   ",

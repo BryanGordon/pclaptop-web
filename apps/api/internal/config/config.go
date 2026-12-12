@@ -12,6 +12,7 @@ import (
 // else running on the machine.
 const (
 	envAddr              = "PCL_API_ADDR"
+	envPort              = "PORT"
 	envCatalogueSource   = "PCL_API_CATALOGUE_SOURCE"
 	envDataDir           = "PCL_API_DATA_DIR"
 	envCORSOrigins       = "PCL_API_CORS_ORIGINS"
@@ -79,7 +80,7 @@ type Config struct {
 // touching the real process environment. Empty values fall back to defaults.
 func Load(getenv func(string) string) Config {
 	return Config{
-		Addr:                valueOrDefault(getenv(envAddr), ":8080"),
+		Addr:                listenAddr(getenv(envAddr), getenv(envPort)),
 		CatalogueSource:     catalogueSource(getenv(envCatalogueSource)),
 		DataDir:             valueOrDefault(getenv(envDataDir), "./data"),
 		CORSOrigins:         splitOrigins(getenv(envCORSOrigins)),
@@ -96,6 +97,22 @@ func Load(getenv func(string) string) Config {
 		AuthCookieSecure:    boolOrDefault(getenv(envAuthCookieSecure), false),
 		RevalidateSecret:    valueOrDefault(getenv(envRevalidateSecret), ""),
 	}
+}
+
+// listenAddr resolves the address the HTTP server binds to. PCL_API_ADDR is
+// explicit and wins over everything else. PORT is the variable a hosting
+// platform injects (Render, Heroku) and carries only the number, so the
+// wildcard host is prepended: a container has to listen on every interface for
+// the platform to reach it. With neither set, ":8080" keeps `go run ./cmd/api`
+// starting with no setup.
+func listenAddr(explicit, platformPort string) string {
+	if value := strings.TrimSpace(explicit); value != "" {
+		return value
+	}
+	if port := strings.TrimSpace(platformPort); port != "" {
+		return ":" + port
+	}
+	return ":8080"
 }
 
 // catalogueSource keeps an unknown value from selecting nothing: only the

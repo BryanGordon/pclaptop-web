@@ -312,7 +312,8 @@ pnpm contracts:check   # validates the running API against the zod schemas
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `PCL_API_ADDR` | `:8080` | listen address |
+| `PCL_API_ADDR` | `:8080` | listen address; when empty, `:PORT` is used |
+| `PORT` | unset | port a hosting platform injects (Render, Heroku); the server binds `:PORT` |
 | `PCL_API_CATALOGUE_SOURCE` | `sanity` | `sanity` reads the CMS, `json` reads the files |
 | `PCL_API_DATA_DIR` | `./data` | directory the JSON adapter reads |
 | `PCL_SANITY_PROJECT_ID` | `8egd5wh9` | Sanity project |
