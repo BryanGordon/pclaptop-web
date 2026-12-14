@@ -1,4 +1,4 @@
-import { API_URL } from './api-url'
+import { BROWSER_API_URL } from './api-url'
 
 export interface AuthUser {
   id: string
@@ -30,7 +30,7 @@ const readUser = (payload: unknown): AuthUser | null => {
  * caller should treat as unauthenticated and surface its own message for.
  */
 export const fetchSession = async (): Promise<AuthUser | null> => {
-  const response = await fetch(`${API_URL}/api/v1/auth/me`, {
+  const response = await fetch(`${BROWSER_API_URL}/api/v1/auth/me`, {
     credentials: 'include',
     headers: { Accept: 'application/json' },
   })
@@ -62,7 +62,7 @@ export const loginWithPassword = async (
   let response: Response
 
   try {
-    response = await fetch(`${API_URL}/api/v1/auth/login`, {
+    response = await fetch(`${BROWSER_API_URL}/api/v1/auth/login`, {
       method: 'POST',
       credentials: 'include',
       headers: {
@@ -88,7 +88,7 @@ export const logout = async (): Promise<void> => {
   let response: Response
 
   try {
-    response = await fetch(`${API_URL}/api/v1/auth/logout`, {
+    response = await fetch(`${BROWSER_API_URL}/api/v1/auth/logout`, {
       method: 'POST',
       credentials: 'include',
     })

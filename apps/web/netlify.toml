@@ -19,6 +19,9 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # `/` trims to a relative base in api-url.ts, keeping the session cookie
+  # first-party; unset keeps the absolute URL for `astro preview` and other hosts.
+  PUBLIC_BROWSER_API_URL = "/"
 
 # Hashed build assets: the name changes with the content, so they can be cached
 # forever. HTML is deliberately left out — the middleware marks it
@@ -28,3 +31,15 @@
   for = "/_astro/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+# The Go API runs on its own host, so calling it directly from the browser is a
+# cross-site request: the browser drops the `SameSite=Lax` session cookie and
+# `/api/v1/auth/me` answers 401 right after a successful login. Proxying the
+# versioned API through this origin keeps the request first-party, so the cookie
+# is stored and sent. `/api/revalidate` is not matched and stays a storefront
+# route. Update the host here if the API moves.
+[[redirects]]
+  from = "/api/v1/*"
+  to = "https://pclaptop-web.onrender.com/api/v1/:splat"
+  status = 200
+  force = true

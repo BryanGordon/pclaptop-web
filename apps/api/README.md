@@ -189,9 +189,12 @@ session cookie. The allowed request headers include `Content-Type` and
 `Authorization`.
 
 The Astro client reads `PUBLIC_API_URL` at build time; its default is
-`http://localhost:8080`. The catalogue reads it while building and the account
-pages and the payment action use it in the browser, so the variable is
-`PUBLIC_API_URL` for both.
+`http://localhost:8080`. Server-side code (the catalogue and the revalidate
+route) uses it as an absolute URL. The browser base is `PUBLIC_BROWSER_API_URL`:
+Netlify sets it to `/` (`apps/web/netlify.toml`), so the browser calls the API
+through the storefront origin where `/api/v1/*` is proxied and the `SameSite=Lax`
+cookie stays first-party. Development and `astro preview` leave it unset and
+talk to `PUBLIC_API_URL` directly, as before.
 
 ## Where the catalogue comes from
 

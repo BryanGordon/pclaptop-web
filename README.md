@@ -110,12 +110,19 @@ pnpm api     # terminal 1 — http://localhost:8080
 pnpm dev     # terminal 2
 ```
 
-`PUBLIC_API_URL` overrides the API location (default `http://localhost:8080`).
-It is inlined at build time, so changing it in production means a redeploy:
+`PUBLIC_API_URL` is the absolute API location the server uses (the catalogue and
+the revalidate route); it defaults to `http://localhost:8080`. It is inlined at
+build time, so changing it in production means a redeploy:
 
 ```bash
 PUBLIC_API_URL=https://api.example.com pnpm build
 ```
+
+In the browser, `PUBLIC_BROWSER_API_URL` sets the base: `apps/web/netlify.toml`
+sets it to `/` so the browser calls the storefront origin, where `/api/v1/*` is
+proxied to the API. That keeps the session cookie first-party and is what makes
+the login survive the redirect to `/cuenta`. Development and `astro preview`
+leave it unset, so the browser talks to `PUBLIC_API_URL` directly.
 
 A build no longer needs the API: on-demand routes are not rendered while
 building. The API must be reachable **when the site is served**, because that is
@@ -132,7 +139,8 @@ the API host and the media host out of the code.
 
 The storefront deploys to Netlify with `@astrojs/netlify`. `apps/web/netlify.toml`
 holds the build settings; the adapter emits the SSR function and the middleware
-through Netlify's Frameworks API, so no redirects are written by hand.
+through Netlify's Frameworks API. The one hand-written rule is the `/api/v1/*`
+proxy to the API host described above.
 
 1. Create the site from this repository and set **Base directory** to `apps/web`.
    That setting cannot live in `netlify.toml`: Netlify has to know the base
@@ -146,7 +154,10 @@ through Netlify's Frameworks API, so no redirects are written by hand.
    | `REVALIDATE_SECRET` | functions | shared secret, identical to the API's `PCL_REVALIDATE_SECRET` |
 
    The Go API cannot run on Netlify — it is a long-lived process. It needs its
-   own public host; Netlify only needs to reach it.
+   own public host; Netlify only needs to reach it. `apps/web/netlify.toml`
+   proxies `/api/v1/*` to that host, so the browser never calls the API
+   cross-site and the `SameSite=Lax` session cookie works. Update the `to` value
+   there when the API host changes.
 
 ### How a publish reaches the site
 
